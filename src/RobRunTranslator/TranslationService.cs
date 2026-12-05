@@ -210,7 +210,6 @@ public sealed class TranslationService : IAsyncDisposable
                 if (response.IsSuccessStatusCode)
                 {
                     _initialized = true;
-                    status?.Invoke("ローカル日本語翻訳の準備ができました。");
                     return;
                 }
             }
