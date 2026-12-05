@@ -25,20 +25,7 @@ public sealed class TranslationService : IAsyncDisposable
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
-        // Migrate a previously downloaded model from the old per-user location.
-        var legacyModelPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "RobRunTranslator", "Models", ModelFileName);
-        if (!File.Exists(modelPath) && File.Exists(legacyModelPath) &&
-            new FileInfo(legacyModelPath).Length >= 500_000_000)
-        {
-            status?.Invoke("既存の翻訳モデルをアプリのフォルダへ移動しています…");
-            var migrationPath = modelPath + ".migrate";
-            await Task.Run(() => File.Copy(legacyModelPath, migrationPath, false));
-            File.Move(migrationPath, modelPath, true);
-            try { File.Delete(legacyModelPath); } catch { /* Keep the original if it is still in use. */ }
-        }
-
-        if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
+translation migration        if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
         {
             status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約1.4GB）…");
             var temporaryPath = modelPath + ".download";
@@ -154,6 +141,8 @@ public sealed class TranslationService : IAsyncDisposable
     {
         if (!_initialized) throw new InvalidOperationException("翻訳エンジンがまだ準備できていません。");
         await _translationLock.WaitAsync();
+        var translationStarted = Stopwatch.GetTimestamp();
+        PerformanceLog.Write("TranslationStart", $"characters={english.Length}");
         try
         {
             const string instruction =
@@ -183,6 +172,7 @@ public sealed class TranslationService : IAsyncDisposable
                 .GetProperty("message").GetProperty("content").GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(translated))
                 throw new InvalidDataException("翻訳結果が空でした。");
+            PerformanceLog.Write("TranslationComplete", $"ms={Stopwatch.GetElapsedTime(translationStarted).TotalMilliseconds:F1};characters={translated.Length}");
             return translated;
         }
         finally { _translationLock.Release(); }
