@@ -25,7 +25,7 @@ public sealed class TranslationService : IAsyncDisposable
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
-translation migration        if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
+        if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
         {
             status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約1.4GB）…");
             var temporaryPath = modelPath + ".download";
