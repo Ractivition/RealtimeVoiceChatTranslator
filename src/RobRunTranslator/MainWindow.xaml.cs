@@ -13,7 +13,8 @@ public partial class MainWindow : Window
     private readonly AudioCaptureController _capture = new();
     private readonly SpeechRecognitionService _speech = new();
     private readonly TranslationService _translation = new();
-    private Task? _translationInitialization;
+    private Task<bool>? _translationInitialization;
+    private string? _translationError;
     private long _subtitleSequence;
     private bool _isClosing;
     private bool _allowClose;
@@ -33,7 +34,7 @@ public partial class MainWindow : Window
         _speech.TextRecognized += OnTextRecognized;
         _speech.RecognitionError += message => Dispatcher.BeginInvoke(() =>
         {
-            if (!_isClosing) StatusText.Text = $"音声認識エラー: {message}";
+            if (!_isClosing) SetStatus($"音声認識エラー: {message}", isError: true);
         }, DispatcherPriority.Background);
         RefreshProcesses();
     }
@@ -67,7 +68,7 @@ public partial class MainWindow : Window
             if (!_isClosing)
             {
                 IsEnabled = true;
-                StatusText.Text = "アップデートを確認できませんでした。現在のバージョンで起動を続けます。";
+                SetStatus("アップデートを確認できませんでした。現在のバージョンで起動を続けます。", isError: true);
             }
         }
     }
@@ -132,9 +133,9 @@ public partial class MainWindow : Window
         if (ProcessCombo.SelectedIndex < 0 && processes.Count > 0)
             ProcessCombo.SelectedIndex = 0;
 
-        StatusText.Text = processes.Count == 0
+        SetStatus(processes.Count == 0
             ? "対象アプリが見つかりません。アプリを起動してから再検索してください。"
-            : $"{processes.Count} 個のプロセスが見つかりました。音声を取得するアプリを選択してください。";
+            : $"{processes.Count} 個のプロセスが見つかりました。音声を取得するアプリを選択してください。");
     }
 
     private async void CaptureButton_Click(object sender, RoutedEventArgs e)
@@ -146,7 +147,7 @@ public partial class MainWindow : Window
         }
         if (ProcessCombo.SelectedItem is not ProcessOption selected)
         {
-            StatusText.Text = "先にゲームのプロセスを選択してください。";
+            SetStatus("先にゲームのプロセスを選択してください。");
             return;
         }
 
@@ -155,16 +156,21 @@ public partial class MainWindow : Window
             CaptureButton.IsEnabled = false;
             ProcessCombo.IsEnabled = false;
             RefreshButton.IsEnabled = false;
-            await _speech.InitializeAsync(message => StatusText.Text = message);
-            StatusText.Text = $"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…";
+            await _speech.InitializeAsync(message => SetStatus(message));
+            SetStatus($"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…");
             await _capture.StartAsync(selected.Id, OnAudioPacket);
             CaptureButton.Content = "音声認識停止";
-            StatusText.Text = $"取得対象: {selected.Name} (PID {selected.Id})。英語VCを待っています。";
-            _translationInitialization ??= InitializeTranslationAsync();
+            SetStatus($"取得対象: {selected.Name} (PID {selected.Id})。英語VCを待っています。");
+            // Retry translation initialization on the next start if the previous attempt failed.
+            if (_translationInitialization is null
+                || (_translationInitialization.IsCompletedSuccessfully && !_translationInitialization.Result))
+            {
+                _translationInitialization = InitializeTranslationAsync();
+            }
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"音声認識を開始できませんでした: {ex.Message}";
+            SetStatus($"音声認識を開始できませんでした: {ex.Message}", isError: true);
             await _capture.StopAsync();
             ProcessCombo.IsEnabled = true;
             RefreshButton.IsEnabled = true;
@@ -172,23 +178,42 @@ public partial class MainWindow : Window
         finally { CaptureButton.IsEnabled = true; }
     }
 
-    private async Task InitializeTranslationAsync()
+    private async Task<bool> InitializeTranslationAsync()
     {
+        _translationError = null;
+        SetStatus("翻訳エンジンを準備しています…");
         try
         {
             await _translation.InitializeAsync(message => Dispatcher.BeginInvoke(() =>
             {
-                if (!_isClosing) StatusText.Text = message;
+                if (!_isClosing && _translationError is null)
+                    SetStatus(message);
             }, DispatcherPriority.Background));
+            _translationError = null;
+            SetStatus("翻訳エンジンの準備ができました。");
+            return true;
         }
         catch (Exception ex)
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (!_isClosing) StatusText.Text = $"翻訳エンジンエラー: {ex.Message}";
-            }, DispatcherPriority.Background);
-            throw;
+            _translationError = $"翻訳エンジンエラー: {ex.Message}";
+            SetStatus(_translationError, isError: true);
+            return false;
         }
+    }
+
+    private void SetStatus(string message, bool isError = false)
+    {
+        if (_isClosing) return;
+
+        // Keep translation initialization failures visible until a retry succeeds.
+        var displayMessage = _translationError ?? message;
+        var displayError = _translationError is not null || isError;
+        StatusText.Text = displayMessage;
+        StatusText.Foreground = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromRgb(
+                displayError ? (byte)255 : (byte)243,
+                displayError ? (byte)107 : (byte)244,
+                displayError ? (byte)107 : (byte)246));
     }
 
     private void OnAudioPacket(long packetCount)
@@ -238,7 +263,8 @@ public partial class MainWindow : Window
         try
         {
             if (_translationInitialization is null) return;
-            await _translationInitialization;
+            if (!await _translationInitialization)
+                throw new InvalidOperationException("翻訳エンジンを初期化できませんでした。");
             var japanese = await _translation.TranslateAsync(english);
             Dispatcher.BeginInvoke(() =>
             {
@@ -267,7 +293,7 @@ public partial class MainWindow : Window
         {
             await _capture.StopAsync();
             CaptureButton.Content = "音声認識開始";
-            StatusText.Text = "音声認識を停止しました。別のPIDを選択できます。";
+            SetStatus("音声認識を停止しました。別のPIDを選択できます。");
             PacketText.Text = "音声データ: 停止中";
         }
         finally
