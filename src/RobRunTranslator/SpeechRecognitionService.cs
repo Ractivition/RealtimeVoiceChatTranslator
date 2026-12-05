@@ -141,7 +141,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 if (!string.IsNullOrWhiteSpace(detectedLanguage))
                     _processor.ChangeLanguage(detectedLanguage);
                 else
-                    _processor.ChangeLanguage(null);
+                    _processor.ChangeLanguage("auto");
 
                 var wavBytes = CreateWav(speechSamples);
                 await using var wavStream = new MemoryStream(wavBytes, writable: false);
