@@ -56,11 +56,25 @@ public sealed class AudioCaptureController
 
             recorder.DataAvailable += (buffer, flags, _, _) =>
             {
-                if (buffer.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
+                if (buffer.IsEmpty)
                     return;
 
-                // The requested capture format is 16 kHz, mono, IEEE float.
-                var samples = MemoryMarshal.Cast<byte, float>(buffer);
+                // WASAPI may mark a buffer as Silent. It still represents elapsed audio
+                // time, so convert it to zero samples instead of dropping it; otherwise
+                // silence never advances the segment-finalization counter.
+                float[]? silentSamples = null;
+                ReadOnlySpan<float> samples;
+                if ((flags & AudioClientBufferFlags.Silent) != 0)
+                {
+                    silentSamples = new float[buffer.Length / sizeof(float)];
+                    samples = silentSamples;
+                }
+                else
+                {
+                    // The requested capture format is 16 kHz, mono, IEEE float.
+                    samples = MemoryMarshal.Cast<byte, float>(buffer);
+                }
+
                 if (samples.IsEmpty)
                     return;
 
