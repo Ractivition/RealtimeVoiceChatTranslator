@@ -9,12 +9,11 @@ namespace RobRunTranslator;
 
 public sealed class TranslationService : IAsyncDisposable
 {
-    private const string ModelFileName = "Hy-MT3-1.8B-Q4_K_M.gguf";
-    private const string ModelUrl = "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf?download=true";
+    private const string ModelFileName = "plamo-3-translate-0.8b-Q4_K_M.gguf";
+    private const string ModelUrl = "https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/plamo-3-translate-0.8b-Q4_K_M.gguf?download=true";
     private const string ServerUrl = "http://127.0.0.1:5117";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
-    // Read Hugging Face file metadata before following its CDN redirect. The final CDN
-    // response does not necessarily retain X-Linked-Etag from the Hub response.
+    // Read Hugging Face file metadata before following its CDN redirect.
     private static readonly HttpClient MetadataHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromMinutes(2)
@@ -56,13 +55,13 @@ public sealed class TranslationService : IAsyncDisposable
 
         if (!modelIsValid)
         {
-            status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約1.4GB）…");
+            status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約573MB）…");
             var temporaryPath = modelPath + ".download";
             var temporaryHashPath = hashPath + ".download";
             try
             {
-                // Fetch metadata with redirects disabled so Hugging Face's X-Linked-Etag
-                // is read from the Hub response, before the file is redirected to its CDN.
+                // Fetch metadata with redirects disabled so X-Linked-Etag is read from
+                // the Hugging Face Hub response, before the file is redirected to its CDN.
                 using var metadataRequest = new HttpRequestMessage(HttpMethod.Head, ModelUrl);
                 metadataRequest.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
                 using var metadataResponse = await MetadataHttp.SendAsync(
@@ -176,14 +175,16 @@ public sealed class TranslationService : IAsyncDisposable
         AddArg(startInfo, "--host", "127.0.0.1");
         AddArg(startInfo, "--port", "5117");
         AddArg(startInfo, "--ctx-size", "4096");
+        // PLaMo 3's chat template expects an empty assistant prefix.
+        startInfo.ArgumentList.Add("--no-prefill-assistant");
         AddArg(startInfo, "--n-gpu-layers", "99");
         startInfo.ArgumentList.Add("--jinja");
         startInfo.ArgumentList.Add("--no-webui");
-        AddArg(startInfo, "--alias", "local-translation");
-        AddArg(startInfo, "--temp", "0.7");
-        AddArg(startInfo, "--top-p", "0.6");
-        AddArg(startInfo, "--top-k", "20");
-        AddArg(startInfo, "--repeat-penalty", "1.05");
+        AddArg(startInfo, "--alias", "plamo-3-translate");
+        AddArg(startInfo, "--temp", "0");
+        
+        
+        
 
         _server = new Process { StartInfo = startInfo };
         _server.OutputDataReceived += (_, _) => { };
@@ -274,23 +275,25 @@ public sealed class TranslationService : IAsyncDisposable
         await _translationLock.WaitAsync();
         try
         {
-            const string instruction =
-                "Please translate the following English text into Japanese. " +
-                "The style must be natural, casual spoken Japanese used by teammates in an online multiplayer shooter game. " +
-                "Preserve the meaning, slang, jokes, sarcasm, frustration, and urgency. " +
-                "Use short, natural subtitle wording. Do not use polite or formal Japanese. " +
+            const string gameContext =
+                "Online multiplayer shooter game voice chat between teammates. " +
+                "Translate into natural, casual spoken Japanese suitable for short subtitles. " +
+                "Preserve slang, jokes, sarcasm, frustration, and urgency. " +
                 "Keep common gaming expressions such as GG, rush, push, one-shot, loot, respawn, and camping " +
-                "when they are naturally used in Japanese gaming chat. " +
-                "Output only the Japanese translation, without explanations or quotation marks.\n\n[Source Text]\n";
+                "when they are naturally used in Japanese gaming chat.";
             var payload = new
             {
-                model = "local-translation",
-                messages = new[] { new { role = "user", content = instruction + english } },
-                temperature = 0.7,
-                top_p = 0.6,
-                top_k = 20,
-                repeat_penalty = 1.05,
+                model = "plamo-3-translate",
+                messages = new[] { new { role = "user", content = english } },
+                chat_template_kwargs = new
+                {
+                    target_lang = "ja",
+                    form = "plain",
+                    context = gameContext
+                },
+                temperature = 0.0,
                 max_tokens = 128,
+                stop = new[] { "<|plamo:tag|>", "<|plamo:bos|>" },
                 stream = false
             };
             using var response = await Http.PostAsJsonAsync($"{ServerUrl}/v1/chat/completions", payload);
