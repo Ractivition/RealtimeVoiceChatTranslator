@@ -59,7 +59,15 @@ public partial class MainWindow : Window
 
             IsEnabled = false;
             StatusText.Text = $"バージョン {release.Tag} をダウンロードしています…";
-            await updater.DownloadAndLaunchUpdaterAsync(release, AppContext.BaseDirectory, Environment.ProcessId);
+            await updater.DownloadAndLaunchUpdaterAsync(
+                release,
+                AppContext.BaseDirectory,
+                Environment.ProcessId,
+                message => Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_isClosing)
+                        StatusText.Text = message;
+                }, DispatcherPriority.Background));
             StatusText.Text = "更新を適用しています。アプリを終了します…";
             Close();
         }
@@ -68,7 +76,12 @@ public partial class MainWindow : Window
             if (!_isClosing)
             {
                 IsEnabled = true;
-                SetStatus("アップデートを確認できませんでした。現在のバージョンで起動を続けます。", isError: true);
+                SetStatus($"アップデートに失敗しました: {ex.Message}", isError: true);
+                MessageBox.Show(
+                    $"アップデートを開始できませんでした。現在のバージョンで起動を続けます。\n\n詳細: {ex.Message}",
+                    "アップデートエラー",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
     }
