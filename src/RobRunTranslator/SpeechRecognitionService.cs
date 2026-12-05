@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using NAudio.Wave;
 using Whisper.net;
 using Whisper.net.Ggml;
+using Whisper.net.LibraryLoader;
 
 namespace RobRunTranslator;
 
@@ -59,14 +60,25 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 }
             }
 
-            status?.Invoke("音声認識エンジンを初期化しています…");
+            status?.Invoke("Vulkan GPU / CPU音声認識エンジンを初期化しています…");
+
+            // Prefer Vulkan for GPU inference, with the CPU runtime as a fallback.
+            // This must be configured before creating the first WhisperFactory.
+            RuntimeOptions.RuntimeLibraryOrder =
+            [
+                RuntimeLibrary.Vulkan,
+                RuntimeLibrary.Cpu
+            ];
+
             _factory = WhisperFactory.FromPath(modelPath);
             _processor = _factory.CreateBuilder()
                 .WithLanguage("en")
                 .Build();
             _worker = Task.Run(ProcessQueueAsync);
             _initialized = true;
-            status?.Invoke("音声認識の準備ができました。");
+
+            var backend = RuntimeOptions.LoadedLibrary?.ToString() ?? "自動選択";
+            status?.Invoke($"音声認識の準備ができました（{backend}）。");
         }
         finally
         {
