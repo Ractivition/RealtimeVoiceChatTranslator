@@ -1,13 +1,25 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 
 namespace RobRunTranslator;
 
+public sealed class SubtitleLine
+{
+    public long Sequence { get; init; }
+    public string English { get; init; } = "";
+    public string Japanese { get; set; } = "翻訳中…";
+}
+
 public partial class OverlayWindow : Window
 {
+    public ObservableCollection<SubtitleLine> SubtitleLines { get; } = new();
+    private readonly Dictionary<long, SubtitleLine> _lineBySequence = new();
+
     public OverlayWindow()
     {
         InitializeComponent();
+        DataContext = this;
         Loaded += (_, _) =>
         {
             Left = Math.Max(0, (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2);
@@ -15,7 +27,7 @@ public partial class OverlayWindow : Window
         };
     }
 
-    private void OverlayBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void OverlayHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.LeftButton == MouseButtonState.Pressed)
         {
@@ -24,11 +36,26 @@ public partial class OverlayWindow : Window
         }
     }
 
-    public void SetSubtitle(string english, string japanese)
+    public void AddSubtitle(long sequence, string english)
     {
-        EnglishSubtitleText.Text = english;
-        JapaneseSubtitleText.Text = japanese;
+        var line = new SubtitleLine { Sequence = sequence, English = english };
+        SubtitleLines.Add(line);
+        _lineBySequence[sequence] = line;
+        HistoryScroll.ScrollToEnd();
     }
 
-    public void SetTranslation(string japanese) => JapaneseSubtitleText.Text = japanese;
+    public void SetTranslation(long sequence, string japanese)
+    {
+        if (_lineBySequence.TryGetValue(sequence, out var line))
+        {
+            line.Japanese = japanese;
+            // Refresh the bound item so the translated text appears immediately.
+            var index = SubtitleLines.IndexOf(line);
+            if (index >= 0)
+            {
+                SubtitleLines[index] = line;
+                HistoryScroll.ScrollToEnd();
+            }
+        }
+    }
 }
