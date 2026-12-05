@@ -31,7 +31,8 @@ jobs:
 
       - name: Include updater in app package
         shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path publish/app | Out-Null
+        run: |
+          New-Item -ItemType Directory -Force -Path publish/app | Out-Null
           Copy-Item updater-publish/* publish/app/ -Recurse -Force
 
       - name: Download local Vulkan translation runtime
