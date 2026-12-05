@@ -20,8 +20,7 @@ internal static class Program
                 Path.GetFullPath(args[1]),
                 Path.GetFullPath(args[2]),
                 int.Parse(args[3]),
-                Path.GetFullPath(args[4]),
-                Path.GetFullPath(AppContext.BaseDirectory));
+                Path.GetFullPath(args[4]));
             return 0;
         }
         catch (Exception ex)
@@ -33,14 +32,20 @@ internal static class Program
                 MessageBoxIcon.Error);
             return 1;
         }
+        finally
+        {
+            // The updater runs from a unique app-owned TEMP directory. It cannot
+            // delete its own executable while running, so a detached process does it
+            // immediately after this process exits.
+            ScheduleDirectoryCleanup(Path.GetFullPath(AppContext.BaseDirectory));
+        }
     }
 
     private static void ApplyUpdate(
         string appDirectory,
         string packagePath,
         int processId,
-        string executablePath,
-        string launcherWorkDirectory)
+        string executablePath)
     {
         appDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDirectory));
         executablePath = Path.GetFullPath(executablePath);
@@ -56,14 +61,14 @@ internal static class Program
         var workRoot = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         var extractedDirectory = Path.Combine(workRoot, "new");
         var backupDirectory = Path.Combine(workRoot, "backup");
-        Directory.CreateDirectory(extractedDirectory);
-        Directory.CreateDirectory(backupDirectory);
 
         var updateStarted = false;
         var preserveRecoveryFiles = false;
         var launchSucceeded = false;
         try
         {
+            Directory.CreateDirectory(extractedDirectory);
+            Directory.CreateDirectory(backupDirectory);
             ExtractSafely(packagePath, extractedDirectory);
             var stagedExecutable = Path.Combine(extractedDirectory, "RealtimeVoiceChatTranslator.exe");
             if (!File.Exists(stagedExecutable)
@@ -121,16 +126,23 @@ internal static class Program
         {
             if (!preserveRecoveryFiles)
             {
-                try { Directory.Delete(workRoot, recursive: true); }
+                try
+                {
+                    if (Directory.Exists(workRoot))
+                        Directory.Delete(workRoot, recursive: true);
+
+                    // Remove the shared TEMP parent only when no other update is using it.
+                    var tempParent = Directory.GetParent(workRoot)?.FullName;
+                    if (!string.IsNullOrEmpty(tempParent) && Directory.Exists(tempParent)
+                        && !Directory.EnumerateFileSystemEntries(tempParent).Any())
+                        Directory.Delete(tempParent);
+                }
                 catch { }
             }
             else
             {
             }
-
-            // This updater is itself running from launcherWorkDirectory, so a detached
-            // cleanup process removes it only after this process exits. Also clean up on failure.
-            ScheduleDirectoryCleanup(launcherWorkDirectory);
+ 
         }
     }
 
@@ -228,7 +240,10 @@ internal static class Program
 
         // The updater executable is running from this directory. A detached cmd process
         // removes it after this updater has exited and Windows releases the executable.
+        var parent = Directory.GetParent(directory)?.FullName;
         var command = $"timeout /t 3 /nobreak >nul & rmdir /s /q \"{directory}\"";
+        if (!string.IsNullOrEmpty(parent))
+            command += $" & rmdir \"{parent}\" 2>nul";
         try
         {
             Process.Start(new ProcessStartInfo
