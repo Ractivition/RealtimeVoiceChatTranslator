@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
-        WindowStartupLocation="Manual" ResizeMode="NoResize">
+        WindowStartupLocation="Manual" ResizeMode="NoResize"
+        PreviewMouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown">
     <Border Background="#D9000000" CornerRadius="8" Padding="8,3"
-            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600"
-            MouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown">
+            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600">
         <ScrollViewer x:Name="HistoryScroll"
                       Width="1350" Height="114"
                       VerticalScrollBarVisibility="Hidden"
