@@ -91,9 +91,8 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
 
             _factory = WhisperFactory.FromPath(modelPath);
             // Detect the spoken language separately for each audio segment.
-            _processor = _factory.CreateBuilder()
-                .WithLanguage("auto")
-                .Build();
+            // Leave language unset so Whisper can auto-detect it per segment.
+            _processor = _factory.CreateBuilder().Build();
             _worker = Task.Run(ProcessQueueAsync);
             _initialized = true;
 
@@ -141,7 +140,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 if (!string.IsNullOrWhiteSpace(detectedLanguage))
                     _processor.ChangeLanguage(detectedLanguage);
                 else
-                    _processor.ChangeLanguage("auto");
+                    _processor.ChangeLanguage(null);
 
                 var wavBytes = CreateWav(speechSamples);
                 await using var wavStream = new MemoryStream(wavBytes, writable: false);
