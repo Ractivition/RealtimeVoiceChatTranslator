@@ -137,10 +137,12 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 var isEnglish = string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase)
                                 && languageProbability >= 0.45f;
 
-                if (!string.IsNullOrWhiteSpace(detectedLanguage))
-                    _processor.ChangeLanguage(detectedLanguage);
-                else
-                    _processor.ChangeLanguage(null);
+                // English is the only supported language. Discard every other language
+                // before transcription so foreign speech never appears in the subtitles.
+                if (!isEnglish)
+                    continue;
+
+                _processor.ChangeLanguage("en");
 
                 var wavBytes = CreateWav(speechSamples);
                 await using var wavStream = new MemoryStream(wavBytes, writable: false);
