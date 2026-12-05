@@ -14,11 +14,20 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0">
-            <TextBlock Text="リアルタイムボイスチャット翻訳" FontSize="25" FontWeight="Bold"/>
-            <TextBlock Text="ゲームやアプリのボイスチャットを原文・日本語訳で表示" Margin="0,5,0,0"
-                       Foreground="#AAB2C0" FontSize="11"/>
-        </StackPanel>
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="リアルタイムボイスチャット翻訳" FontSize="25" FontWeight="Bold"/>
+                <TextBlock Text="ゲームやアプリのボイスチャットを原文・日本語訳で表示" Margin="0,5,0,0"
+                           Foreground="#AAB2C0" FontSize="11"/>
+            </StackPanel>
+            <TextBlock x:Name="VersionText" Grid.Column="1" VerticalAlignment="Top"
+                       HorizontalAlignment="Right" Foreground="#8993A3" FontSize="12"
+                       Margin="8,5,0,0"/>
+        </Grid>
         <Border Grid.Row="1" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,18,0,14">
             <StackPanel>
                 <TextBlock Text="音声を取得するアプリ" Foreground="#AAB2C0" FontSize="13"/>
@@ -39,10 +48,10 @@
                 <DockPanel Margin="0,8,0,0" LastChildFill="False">
                     <Button x:Name="CaptureButton" Content="音声認識開始" Width="128" Height="34"
                             Click="CaptureButton_Click" Background="#3478F6" Foreground="White"
-                            BorderThickness="0" FontWeight="SemiBold"/>
+                            BorderThickness="0" FontWeight="SemiBold" Padding="8,4"/>
                     <Button Content="オーバーレイを表示" Width="100" Height="34" Margin="8,0,0,0"
                             Click="OverlayButton_Click" Background="#343B49" Foreground="White"
-                            BorderThickness="0"/>
+                            BorderThickness="0" Padding="8,4"/>
                 </DockPanel>
                 <TextBlock x:Name="StatusText" Text="準備完了 — 対象アプリを起動してプロセスを選択してください"
                            Margin="0,9,0,0" TextWrapping="Wrap" FontSize="13"/>
