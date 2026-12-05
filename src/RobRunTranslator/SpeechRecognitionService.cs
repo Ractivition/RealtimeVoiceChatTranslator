@@ -138,10 +138,39 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
 
     private static byte[] CreateWav(float[] samples)
     {
-        using var stream = new MemoryStream();
-        var format = WaveFormat.CreateIeeeFloatWaveFormat(16000, 1);
-        using (var writer = new WaveFileWriter(stream, format))
-            writer.WriteSamples(samples, 0, samples.Length);
+        // Whisper's WAV reader expects standard integer PCM, not IEEE float WAV.
+        // Convert normalized float samples to mono, 16 kHz, signed 16-bit PCM.
+        const int sampleRate = 16000;
+        const short channels = 1;
+        const short bitsPerSample = 16;
+        const short blockAlign = channels * (bitsPerSample / 8);
+        const int byteRate = sampleRate * blockAlign;
+        var dataLength = samples.Length * (bitsPerSample / 8);
+
+        using var stream = new MemoryStream(44 + dataLength);
+        using var writer = new BinaryWriter(stream);
+        writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+        writer.Write(36 + dataLength);
+        writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
+        writer.Write(System.Text.Encoding.ASCII.GetBytes("fmt "));
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write(channels);
+        writer.Write(sampleRate);
+        writer.Write(byteRate);
+        writer.Write(blockAlign);
+        writer.Write(bitsPerSample);
+        writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+        writer.Write(dataLength);
+
+        foreach (var sample in samples)
+        {
+            var clamped = Math.Clamp(sample, -1.0f, 1.0f);
+            var pcm = (short)Math.Round(clamped * (clamped < 0 ? 32768.0 : 32767.0));
+            writer.Write(pcm);
+        }
+
+        writer.Flush();
         return stream.ToArray();
     }
 
