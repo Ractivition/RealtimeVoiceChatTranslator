@@ -56,7 +56,7 @@ internal static class Program
             throw new FileNotFoundException("更新パッケージが見つかりません。", packagePath);
 
         if (File.Exists(executablePath))
-        WaitForApplicationExit(processId);
+            WaitForApplicationExit(processId);
 
         var workRoot = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         var extractedDirectory = Path.Combine(workRoot, "new");
@@ -64,7 +64,6 @@ internal static class Program
 
         var updateStarted = false;
         var preserveRecoveryFiles = false;
-        var launchSucceeded = false;
         try
         {
             Directory.CreateDirectory(extractedDirectory);
@@ -101,9 +100,8 @@ internal static class Program
             if (started is null)
                 throw new InvalidOperationException("更新後のアプリを起動できませんでした。");
 
-            launchSucceeded = true;
         }
-        catch (Exception ex)
+        catch
         {
             if (updateStarted)
             {
@@ -139,10 +137,6 @@ internal static class Program
                 }
                 catch { }
             }
-            else
-            {
-            }
- 
         }
     }
 
