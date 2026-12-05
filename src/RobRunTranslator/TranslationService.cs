@@ -20,9 +20,23 @@ public sealed class TranslationService : IAsyncDisposable
     {
         if (_initialized) return;
 
-        var modelDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RobRunTranslator", "Models");
+        // Keep downloaded models beside the portable EXE.
+        var modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
+
+        // Migrate a previously downloaded model from the old per-user location.
+        var legacyModelPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RobRunTranslator", "Models", ModelFileName);
+        if (!File.Exists(modelPath) && File.Exists(legacyModelPath) &&
+            new FileInfo(legacyModelPath).Length >= 500_000_000)
+        {
+            status?.Invoke("既存の翻訳モデルをアプリのフォルダへ移動しています…");
+            var migrationPath = modelPath + ".migrate";
+            await Task.Run(() => File.Copy(legacyModelPath, migrationPath, false));
+            File.Move(migrationPath, modelPath, true);
+            try { File.Delete(legacyModelPath); } catch { /* Keep the original if it is still in use. */ }
+        }
 
         if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
         {
