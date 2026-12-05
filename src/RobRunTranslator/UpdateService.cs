@@ -68,6 +68,7 @@ public sealed class UpdateService
         Action<string>? status = null,
         CancellationToken cancellationToken = default)
     {
+        var appDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(applicationDirectory));
         var workDirectory = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDirectory);
         var packagePath = Path.Combine(workDirectory, PackageName);
@@ -126,10 +127,13 @@ public sealed class UpdateService
                 WorkingDirectory = workDirectory
             };
             start.ArgumentList.Add("--apply");
-            start.ArgumentList.Add(Path.GetFullPath(applicationDirectory));
+            start.ArgumentList.Add(appDirectory);
             start.ArgumentList.Add(packagePath);
             start.ArgumentList.Add(currentProcessId.ToString());
-            start.ArgumentList.Add(Path.Combine(applicationDirectory, "RealtimeVoiceChatTranslator.exe"));
+            start.ArgumentList.Add(Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe"));
+            start.ArgumentList.Add(release.Version.ToString());
+            start.ArgumentList.Add(workDirectory);
+
             var updaterProcess = Process.Start(start);
             if (updaterProcess is null)
                 throw new InvalidOperationException("更新プログラムを起動できませんでした。");
@@ -139,8 +143,6 @@ public sealed class UpdateService
             try { Directory.Delete(workDirectory, recursive: true); } catch { }
             throw;
         }
-
-
     }
 }
 
