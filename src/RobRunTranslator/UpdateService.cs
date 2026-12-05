@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -95,7 +96,9 @@ public sealed class UpdateService
         start.ArgumentList.Add(packagePath);
         start.ArgumentList.Add(currentProcessId.ToString());
         start.ArgumentList.Add(Path.Combine(applicationDirectory, "RealtimeVoiceChatTranslator.exe"));
-        Process.Start(start) ?? throw new InvalidOperationException("更新プログラムを起動できませんでした。");
+        var updaterProcess = Process.Start(start);
+        if (updaterProcess is null)
+            throw new InvalidOperationException("更新プログラムを起動できませんでした。");
     }
 }
 
