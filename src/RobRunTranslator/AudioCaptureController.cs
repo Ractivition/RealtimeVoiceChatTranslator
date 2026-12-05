@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -7,6 +8,10 @@ public sealed class AudioCaptureController
 {
     private WasapiRecorder? _recorder;
     private long _packetCount;
+
+    // Process loopback defaults to 44.1 kHz stereo IEEE float.
+    // Ignore silent buffers and near-digital-silence so the UI reflects actual audio.
+    private const float AudibleRmsThreshold = 0.0005f;
 
     public bool IsRunning => _recorder is not null;
     public long PacketCount => Interlocked.Read(ref _packetCount);
@@ -27,7 +32,26 @@ public sealed class AudioCaptureController
 
         recorder.DataAvailable += (buffer, flags, _, _) =>
         {
-            if (buffer.IsEmpty)
+            if (buffer.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
+                return;
+
+            // The process-loopback default format is IEEE float. Measure its RMS
+            // level so silent/near-silent packets are not mistaken for game audio.
+            var samples = MemoryMarshal.Cast<byte, float>(buffer);
+            if (samples.IsEmpty)
+                return;
+
+            double sumSquares = 0;
+            foreach (var sample in samples)
+            {
+                if (!float.IsFinite(sample))
+                    continue;
+
+                sumSquares += sample * sample;
+            }
+
+            var rms = Math.Sqrt(sumSquares / samples.Length);
+            if (rms < AudibleRmsThreshold)
                 return;
 
             var count = Interlocked.Increment(ref _packetCount);
