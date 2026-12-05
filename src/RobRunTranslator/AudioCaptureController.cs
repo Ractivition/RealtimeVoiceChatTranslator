@@ -16,7 +16,7 @@ public sealed class AudioCaptureController
     private bool _hasSpeech;
 
     private const int SampleRate = 16000;
-    private const int SilenceEndSamples = SampleRate * 6 / 10;
+    private const int SilenceEndSamples = SampleRate * 3 / 10;
     private const int MaxSegmentSamples = SampleRate * 6;
     private const float AudibleRmsThreshold = 0.0005f;
 
