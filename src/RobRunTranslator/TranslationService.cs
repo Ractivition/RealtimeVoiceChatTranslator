@@ -21,7 +21,7 @@ public sealed class TranslationService : IAsyncDisposable
         if (_initialized) return;
 
         // Keep downloaded models beside the portable EXE.
-        var modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
+        var modelDirectory = Path.Combine(AppContext.BaseDirectory, "app", "Models");
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
@@ -72,7 +72,7 @@ public sealed class TranslationService : IAsyncDisposable
             }
         }
 
-        var runtimeDirectory = Path.Combine(AppContext.BaseDirectory, "llama");
+        var runtimeDirectory = Path.Combine(AppContext.BaseDirectory, "app", "llama");
         var serverPath = Directory.Exists(runtimeDirectory)
             ? Directory.GetFiles(runtimeDirectory, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault()
             : null;
