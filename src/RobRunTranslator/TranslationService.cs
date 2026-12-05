@@ -60,18 +60,23 @@ public sealed class TranslationService : IAsyncDisposable
             var temporaryHashPath = hashPath + ".download";
             try
             {
-                // Fetch metadata with redirects disabled so X-Linked-Etag is read from
-                // the Hugging Face Hub response, before the file is redirected to its CDN.
-                using var metadataRequest = new HttpRequestMessage(HttpMethod.Head, ModelUrl);
-                metadataRequest.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-                using var metadataResponse = await MetadataHttp.SendAsync(
-                    metadataRequest, HttpCompletionOption.ResponseHeadersRead);
-                if (!metadataResponse.IsSuccessStatusCode
-                    && ((int)metadataResponse.StatusCode < 300 || (int)metadataResponse.StatusCode >= 400))
-                    throw new HttpRequestException(
-                        $"モデル情報を取得できませんでした (HTTP {(int)metadataResponse.StatusCode})。");
+                // Prefer the Hugging Face Hub metadata API. Unlike the resolve/HEAD
+                // response headers, this returns the file's LFS SHA-256 as structured data.
+                // Fall back to the resolve endpoint headers for compatibility.
+                var expectedRemoteHash = await GetRemoteSha256FromApiAsync();
+                if (!IsSha256(expectedRemoteHash))
+                {
+                    using var metadataRequest = new HttpRequestMessage(HttpMethod.Head, ModelUrl);
+                    metadataRequest.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+                    using var metadataResponse = await MetadataHttp.SendAsync(
+                        metadataRequest, HttpCompletionOption.ResponseHeadersRead);
+                    if (!metadataResponse.IsSuccessStatusCode
+                        && ((int)metadataResponse.StatusCode < 300 || (int)metadataResponse.StatusCode >= 400))
+                        throw new HttpRequestException(
+                            $"モデル情報を取得できませんでした (HTTP {(int)metadataResponse.StatusCode})。");
+                    expectedRemoteHash = GetRemoteSha256(metadataResponse);
+                }
 
-                var expectedRemoteHash = GetRemoteSha256(metadataResponse);
                 if (!IsSha256(expectedRemoteHash))
                     throw new InvalidDataException(
                         "配布元から有効なSHA-256情報を取得できませんでした。ネットワークや配布元の応答を確認してください。");
@@ -219,6 +224,50 @@ public sealed class TranslationService : IAsyncDisposable
     {
         await using var stream = File.OpenRead(path);
         return await SHA256.HashDataAsync(stream);
+    }
+
+    private static async Task<string?> GetRemoteSha256FromApiAsync()
+    {
+        const string metadataUrl =
+            "https://huggingface.co/api/models/pfnet/plamo-3-translate-0.8b-GGUF/tree/main?recursive=false&expand=true";
+        try
+        {
+            using var response = await Http.GetAsync(metadataUrl, HttpCompletionOption.ResponseHeadersRead);
+            if (!response.IsSuccessStatusCode) return null;
+
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var document = await JsonDocument.ParseAsync(stream);
+            if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
+
+            foreach (var file in document.RootElement.EnumerateArray())
+            {
+                if (!file.TryGetProperty("path", out var path)
+                    || !string.Equals(path.GetString(), ModelFileName, StringComparison.Ordinal))
+                    continue;
+
+                if (!file.TryGetProperty("lfs", out var lfs)
+                    || lfs.ValueKind != JsonValueKind.Object)
+                    return null;
+
+                foreach (var propertyName in new[] { "sha256", "oid" })
+                {
+                    if (!lfs.TryGetProperty(propertyName, out var hashElement)
+                        || hashElement.ValueKind != JsonValueKind.String)
+                        continue;
+
+                    var hash = hashElement.GetString()?.Trim().Trim('"');
+                    if (hash?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true)
+                        hash = hash[7..];
+                    if (IsSha256(hash)) return hash;
+                }
+                return null;
+            }
+        }
+        catch (HttpRequestException) { }
+        catch (TaskCanceledException) { }
+        catch (JsonException) { }
+
+        return null;
     }
 
     private static string? GetRemoteSha256(HttpResponseMessage response)
