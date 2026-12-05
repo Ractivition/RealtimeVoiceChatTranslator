@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
@@ -105,12 +104,10 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
     {
         await foreach (var samples in _audioQueue.Reader.ReadAllAsync())
         {
-            var recognitionStarted = Stopwatch.GetTimestamp();
             try
             {
                 // Detect likely speech regions in the mixed game audio.
                 // A lower threshold and padding help preserve quieter voice chat.
-                var vadStarted = Stopwatch.GetTimestamp();
                 var speechRegions = _vad!.GetSpeechTimestamps(
                     samples,
                     threshold: 0.35f,
@@ -119,13 +116,11 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                     speech_pad_ms: 200);
 
                 var speechSamples = VadHelper.GetSpeechSamples(samples, speechRegions).ToArray();
-                PerformanceLog.Write("VAD", $"ms={Stopwatch.GetElapsedTime(vadStarted).TotalMilliseconds:F1};speechSamples={speechSamples.Length}");
                 if (speechSamples.Length < 4000)
                     continue;
 
                 // base.en and fixed English decoding avoid a separate language-detection pass.
                 using var wavStream = CreateWavStream(speechSamples);
-                var whisperStarted = Stopwatch.GetTimestamp();
                 await foreach (var result in _processor!.ProcessAsync(wavStream))
                 {
                     var text = result.Text?.Trim();
@@ -134,7 +129,6 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
 
                     TextRecognized?.Invoke(text!, true);
                 }
-                PerformanceLog.Write("Whisper", $"ms={Stopwatch.GetElapsedTime(whisperStarted).TotalMilliseconds:F1};totalMs={Stopwatch.GetElapsedTime(recognitionStarted).TotalMilliseconds:F1}");
             }
             catch (Exception ex)
             {
