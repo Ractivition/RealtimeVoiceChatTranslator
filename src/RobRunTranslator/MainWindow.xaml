@@ -40,7 +40,7 @@
                     <Button x:Name="CaptureButton" Content="音声認識開始" Width="128" Height="34"
                             Click="CaptureButton_Click" Background="#3478F6" Foreground="White"
                             BorderThickness="0" FontWeight="SemiBold"/>
-                    <Button Content="字幕を表示" Width="100" Height="34" Margin="8,0,0,0"
+                    <Button Content="オーバーレイを表示" Width="100" Height="34" Margin="8,0,0,0"
                             Click="OverlayButton_Click" Background="#343B49" Foreground="White"
                             BorderThickness="0"/>
                 </DockPanel>
@@ -51,7 +51,7 @@
             </StackPanel>
         </Border>
         <StackPanel Grid.Row="3">
-            <TextBlock Text="原文" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
+            <TextBlock Text="英語" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
             <Border Background="#242A35" CornerRadius="8" Padding="12">
                 <TextBlock x:Name="RecognizedText" Text=""
                            Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="16"/>
