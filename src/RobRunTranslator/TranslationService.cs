@@ -92,7 +92,6 @@ public sealed class TranslationService : IAsyncDisposable
         AddArg(startInfo, "--top-p", "0.6");
         AddArg(startInfo, "--top-k", "20");
         AddArg(startInfo, "--repeat-penalty", "1.05");
-        AddArg(startInfo, "--n-predict", "128");
 
         _server = new Process { StartInfo = startInfo };
         _server.OutputDataReceived += (_, _) => { };
@@ -149,6 +148,8 @@ public sealed class TranslationService : IAsyncDisposable
                 messages = new[] { new { role = "user", content = instruction + english } },
                 temperature = 0.7,
                 top_p = 0.6,
+                top_k = 20,
+                repeat_penalty = 1.05,
                 max_tokens = 128,
                 stream = false
             };
