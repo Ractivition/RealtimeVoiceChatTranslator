@@ -4,6 +4,7 @@ using NAudio.Wave;
 using Whisper.net;
 using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
+using SileroVad;
 
 namespace RobRunTranslator;
 
@@ -18,6 +19,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         });
 
     private WhisperFactory? _factory;
+    private Vad? _vad;
     private WhisperProcessor? _processor;
     private Task? _worker;
     private readonly SemaphoreSlim _initializeLock = new(1, 1);
@@ -71,6 +73,10 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 RuntimeLibrary.Cpu
             ];
 
+            // Lightweight CPU VAD filters speech-like regions from mixed game audio.
+            // Whisper remains Vulkan-first with CPU fallback for transcription.
+            _vad = new Vad();
+
             _factory = WhisperFactory.FromPath(modelPath);
             _processor = _factory.CreateBuilder()
                 .WithLanguage("en")
@@ -100,7 +106,20 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         {
             try
             {
-                var wavBytes = CreateWav(samples);
+                // Detect likely speech regions in the mixed game audio.
+                // A lower threshold and padding help preserve quieter voice chat.
+                var speechRegions = _vad!.GetSpeechTimestamps(
+                    samples,
+                    threshold: 0.35f,
+                    min_speech_duration_ms: 250,
+                    min_silence_duration_ms: 450,
+                    speech_pad_ms: 200);
+
+                var speechSamples = VadHelper.GetSpeechSamples(samples, speechRegions).ToArray();
+                if (speechSamples.Length < 4000)
+                    continue;
+
+                var wavBytes = CreateWav(speechSamples);
                 await using var wavStream = new MemoryStream(wavBytes, writable: false);
                 await foreach (var result in _processor!.ProcessAsync(wavStream))
                 {
@@ -135,6 +154,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         }
         _processor?.Dispose();
         _factory?.Dispose();
+        _vad?.Dispose();
         _initializeLock.Dispose();
     }
 }
