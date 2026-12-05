@@ -3,7 +3,7 @@ name: Build Windows app
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, experiment/plamo-0.8b ]
     paths:
       - "src/**"
       - ".github/workflows/build-windows.yml"
