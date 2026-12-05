@@ -36,6 +36,45 @@ public partial class MainWindow : Window
         RefreshProcesses();
     }
 
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var updater = new UpdateService();
+            var release = await updater.CheckForUpdateAsync();
+            if (release is null || _isClosing)
+                return;
+
+            var answer = MessageBox.Show(
+                $"新しいバージョン {release.Tag} が公開されています。\n\n現在のバージョン: {typeof(MainWindow).Assembly.GetName().Version}\n新しいバージョン: {release.Version}\n\n今すぐ更新しますか？",
+                "アップデートのお知らせ",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (answer != MessageBoxResult.Yes || _isClosing)
+                return;
+
+            IsEnabled = false;
+            StatusText.Text = $"バージョン {release.Tag} をダウンロードしています…";
+            await updater.DownloadAndLaunchUpdaterAsync(release, AppContext.BaseDirectory, Environment.ProcessId);
+            StatusText.Text = "更新を適用しています。アプリを終了します…";
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosing)
+            {
+                IsEnabled = true;
+                StatusText.Text = "アップデート確認に失敗しました。通常どおり利用できます。";
+                MessageBox.Show(
+                    $"アップデートを開始できませんでした。現在のバージョンで起動を続けます。\n\n{ex.Message}",
+                    "アップデート",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+    }
+
     private void ExitButton_Click(object sender, RoutedEventArgs e) => Close();
 
     private void OverlaySetting_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
