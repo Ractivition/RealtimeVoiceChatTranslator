@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 
 internal static class Program
@@ -9,14 +10,16 @@ internal static class Program
     {
         try
         {
-            if (args.Length != 5 || args[0] != "--apply")
+            if (args.Length != 7 || args[0] != "--apply")
                 throw new ArgumentException("更新プログラムの起動引数が正しくありません。");
 
             ApplyUpdate(
                 Path.GetFullPath(args[1]),
                 Path.GetFullPath(args[2]),
                 int.Parse(args[3]),
-                Path.GetFullPath(args[4]));
+                Path.GetFullPath(args[4]),
+                Version.Parse(args[5]),
+                Path.GetFullPath(args[6]));
             return 0;
         }
         catch (Exception ex)
@@ -30,21 +33,24 @@ internal static class Program
         }
     }
 
-    private static void ApplyUpdate(string appDirectory, string packagePath, int processId, string executablePath)
+    private static void ApplyUpdate(
+        string appDirectory,
+        string packagePath,
+        int processId,
+        string executablePath,
+        Version expectedVersion,
+        string launcherWorkDirectory)
     {
+        appDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDirectory));
+        executablePath = Path.GetFullPath(executablePath);
+        var expectedExecutable = Path.GetFullPath(Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe"));
+
+        if (!string.Equals(executablePath, expectedExecutable, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("更新対象EXEがインストール先フォルダと一致しません。");
         if (!File.Exists(packagePath))
             throw new FileNotFoundException("更新パッケージが見つかりません。", packagePath);
 
-        try
-        {
-            using var process = Process.GetProcessById(processId);
-            if (!process.WaitForExit(120_000))
-                throw new TimeoutException("アプリの終了を待機しましたが、終了を確認できませんでした。");
-        }
-        catch (ArgumentException)
-        {
-            // The application has already exited.
-        }
+        WaitForApplicationExit(processId);
 
         var workRoot = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         var extractedDirectory = Path.Combine(workRoot, "new");
@@ -54,26 +60,40 @@ internal static class Program
 
         var updateStarted = false;
         var preserveRecoveryFiles = false;
+        var launchSucceeded = false;
         try
         {
             ExtractSafely(packagePath, extractedDirectory);
-            if (!File.Exists(Path.Combine(extractedDirectory, "RealtimeVoiceChatTranslator.exe"))
+            var stagedExecutable = Path.Combine(extractedDirectory, "RealtimeVoiceChatTranslator.exe");
+            if (!File.Exists(stagedExecutable)
                 || !File.Exists(Path.Combine(extractedDirectory, "app", "RealtimeVoiceChatUpdater.exe")))
-                throw new InvalidDataException("更新パッケージにアプリ本体が含まれていません。");
+                throw new InvalidDataException("更新パッケージにアプリ本体またはUpdaterが含まれていません。");
 
-            CopyTree(appDirectory, backupDirectory, preserveUserData: true);
+            VerifyVersion(stagedExecutable, expectedVersion, "更新パッケージ内");
+
+            // Keep a complete rollback copy before changing any installed file.
+            CopyTree(appDirectory, backupDirectory, preserveUserData: false);
             updateStarted = true;
-            CopyTree(extractedDirectory, appDirectory, preserveUserData: true);
 
-            if (!File.Exists(executablePath))
-                throw new InvalidDataException("更新後のアプリ本体が見つかりません。");
+            // Copy every packaged file with retry + SHA-256 verification.
+            CopyTreeVerified(extractedDirectory, appDirectory);
 
-            Process.Start(new ProcessStartInfo
+            var installedExecutable = Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe");
+            VerifyVersion(installedExecutable, expectedVersion, "インストール先");
+            VerifySameFile(stagedExecutable, installedExecutable);
+
+            // Do not launch until the installed executable is verified.
+            using var started = Process.Start(new ProcessStartInfo
             {
-                FileName = executablePath,
+                FileName = installedExecutable,
                 WorkingDirectory = appDirectory,
                 UseShellExecute = true
             });
+            if (started is null)
+                throw new InvalidOperationException("更新後のアプリを起動できませんでした。");
+
+            launchSucceeded = true;
+            ScheduleDirectoryCleanup(launcherWorkDirectory);
         }
         catch
         {
@@ -87,7 +107,9 @@ internal static class Program
                 catch (Exception rollbackException)
                 {
                     preserveRecoveryFiles = true;
-                    throw new AggregateException($"更新と復旧の両方に失敗しました。バックアップは {backupDirectory} に残しています。", rollbackException);
+                    throw new AggregateException(
+                        $"更新と復旧の両方に失敗しました。バックアップは {backupDirectory} に残しています。",
+                        rollbackException);
                 }
             }
             throw;
@@ -98,7 +120,114 @@ internal static class Program
             {
                 try { Directory.Delete(workRoot, recursive: true); } catch { }
             }
+
+            if (!launchSucceeded)
+            {
+                // The caller's catch path also attempts cleanup; this is safe if it still exists.
+                try { Directory.Delete(launcherWorkDirectory, recursive: true); } catch { }
+            }
         }
+    }
+
+    private static void WaitForApplicationExit(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (!process.WaitForExit(120_000))
+                throw new TimeoutException("アプリの終了を待機しましたが、終了を確認できませんでした。");
+        }
+        catch (ArgumentException)
+        {
+            // The application has already exited.
+        }
+    }
+
+    private static void VerifyVersion(string executablePath, Version expectedVersion, string label)
+    {
+        var fileVersionText = FileVersionInfo.GetVersionInfo(executablePath).FileVersion;
+        if (!Version.TryParse(fileVersionText, out var actualVersion)
+            || actualVersion.Major != expectedVersion.Major
+            || actualVersion.Minor != expectedVersion.Minor
+            || actualVersion.Build != expectedVersion.Build)
+        {
+            throw new InvalidDataException(
+                $"{label}のバージョンが一致しません。期待値: {expectedVersion} / 実際: {fileVersionText ?? "不明"}");
+        }
+    }
+
+    private static void VerifySameFile(string source, string destination)
+    {
+        using var sourceStream = File.OpenRead(source);
+        using var destinationStream = File.OpenRead(destination);
+        var sourceHash = SHA256.HashData(sourceStream);
+        var destinationHash = SHA256.HashData(destinationStream);
+        if (!CryptographicOperations.FixedTimeEquals(sourceHash, destinationHash))
+            throw new IOException("インストール先EXEと更新パッケージ内EXEのSHA-256が一致しません。");
+    }
+
+    private static void CopyTreeVerified(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(source, file);
+            if (IsUserData(relative))
+                continue;
+
+            var target = Path.Combine(destination, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            CopyFileWithRetry(file, target);
+        }
+    }
+
+    private static void CopyFileWithRetry(string source, string destination)
+    {
+        Exception? lastException = null;
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite: true);
+                using var sourceStream = File.OpenRead(source);
+                using var destinationStream = File.OpenRead(destination);
+                var sourceHash = SHA256.HashData(sourceStream);
+                var destinationHash = SHA256.HashData(destinationStream);
+                if (!CryptographicOperations.FixedTimeEquals(sourceHash, destinationHash))
+                    throw new IOException($"コピー後の検証に失敗しました: {destination}");
+                return;
+            }
+            catch (IOException ex)
+            {
+                lastException = ex;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                lastException = ex;
+            }
+
+            Thread.Sleep(500);
+        }
+
+        throw new IOException($"ファイルを上書きできませんでした: {destination}", lastException);
+    }
+
+    private static void ScheduleDirectoryCleanup(string directory)
+    {
+        if (!Directory.Exists(directory))
+            return;
+
+        // The updater executable is running from this directory. A detached cmd process
+        // removes it after this updater has exited and Windows releases the executable.
+        var command = $"timeout /t 3 /nobreak >nul & rmdir /s /q \"{directory}\"";
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            Arguments = "/c " + command,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        });
     }
 
     private static void ExtractSafely(string zipPath, string destination)
