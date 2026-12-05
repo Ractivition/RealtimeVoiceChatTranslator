@@ -1,0 +1,21 @@
+<Window x:Class="RobRunTranslator.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        ResizeMode="NoResize">
+    <Border Background="#D9000000" CornerRadius="10" Padding="22,12"
+            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1100">
+        <StackPanel>
+            <TextBlock Text="日本語字幕プレビュー" Foreground="#80C7FF"
+                       FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+            <TextBlock Text="ここにゲーム内VCの翻訳字幕が表示されます。"
+                       Foreground="White" FontSize="23" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Border>
+</Window>
