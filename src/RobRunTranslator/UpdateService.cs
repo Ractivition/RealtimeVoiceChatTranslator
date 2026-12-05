@@ -21,7 +21,9 @@ public sealed class UpdateService
 
     public async Task<UpdateRelease?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
     {
-        using var response = await Client.GetAsync(LatestReleaseUrl, cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        using var response = await Client.GetAsync(LatestReleaseUrl, timeout.Token);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
