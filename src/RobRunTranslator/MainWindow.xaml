@@ -1,12 +1,9 @@
 <Window x:Class="RobRunTranslator.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ROB RUN Translator"
-        Height="500" Width="620"
-        MinHeight="460" MinWidth="560"
-        WindowStartupLocation="CenterScreen"
-        Background="#171A21"
-        Foreground="#F3F4F6">
+        Title="ROB RUN Translator" Height="590" Width="620"
+        MinHeight="540" MinWidth="560" WindowStartupLocation="CenterScreen"
+        Background="#171A21" Foreground="#F3F4F6">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -17,7 +14,7 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
             <TextBlock Text="ROB RUN Translator" FontSize="25" FontWeight="Bold"/>
-            <TextBlock Text="ゲーム内VCを日本語字幕にするツール" Margin="0,5,0,0"
+            <TextBlock Text="ゲーム内VCを英語・日本語の2段字幕で表示" Margin="0,5,0,0"
                        Foreground="#AAB2C0" FontSize="13"/>
         </StackPanel>
         <Border Grid.Row="1" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,18,0,14">
@@ -36,7 +33,7 @@
         </Border>
         <Border Grid.Row="2" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,0,0,14">
             <StackPanel>
-                <TextBlock Text="音声認識テスト" Foreground="#AAB2C0" FontSize="12"/>
+                <TextBlock Text="音声認識・翻訳" Foreground="#AAB2C0" FontSize="12"/>
                 <DockPanel Margin="0,8,0,0" LastChildFill="False">
                     <Button x:Name="CaptureButton" Content="音声認識開始" Width="128" Height="34"
                             Click="CaptureButton_Click" Background="#3478F6" Foreground="White"
@@ -52,12 +49,17 @@
             </StackPanel>
         </Border>
         <StackPanel Grid.Row="3">
-            <TextBlock Text="認識した英語" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock Text="ENGLISH" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
             <Border Background="#242A35" CornerRadius="8" Padding="12">
-                <TextBlock x:Name="RecognizedText" Text="ゲーム内で英語のVCが流れると、ここに文字起こし結果が表示されます。"
+                <TextBlock x:Name="RecognizedText" Text="英語のVCが流れると、ここに原文が表示されます。"
                            Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="16"/>
             </Border>
-            <TextBlock Text="※ 現段階は英語の文字起こしまで。次の段階で日本語翻訳を追加します。"
+            <TextBlock Text="日本語訳" Foreground="#65D6A6" FontWeight="SemiBold" Margin="0,10,0,5"/>
+            <Border Background="#242A35" CornerRadius="8" Padding="12">
+                <TextBlock x:Name="TranslationText" Text="翻訳結果がここに表示されます。"
+                           Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="16"/>
+            </Border>
+            <TextBlock Text="翻訳はPC内で実行されます。初回のみ翻訳モデル（約1.4GB）をダウンロードします。"
                        Foreground="#8993A3" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>
         <DockPanel Grid.Row="4" LastChildFill="False">
