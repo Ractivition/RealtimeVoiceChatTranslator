@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
@@ -8,6 +9,8 @@ public partial class MainWindow : Window
 {
     private OverlayWindow? _overlay;
     private readonly AudioCaptureController _capture = new();
+    private bool _isClosing;
+    private bool _allowClose;
 
     public MainWindow()
     {
@@ -67,15 +70,19 @@ public partial class MainWindow : Window
         try
         {
             CaptureButton.IsEnabled = false;
+            ProcessCombo.IsEnabled = false;
+            RefreshButton.IsEnabled = false;
             StatusText.Text = $"{selected.Name} (PID {selected.Id}) の音声取得を開始しています…";
             await _capture.StartAsync(selected.Id, OnAudioPacket);
             CaptureButton.Content = "音声取得停止";
-            StatusText.Text = "音声取得中。ゲーム内で音が鳴ると音声データを受信します。";
+            StatusText.Text = $"取得対象: {selected.Name} (PID {selected.Id})。別のPIDを試す場合は、いったん取得を停止してください。";
         }
         catch (Exception ex)
         {
             StatusText.Text = $"音声取得を開始できませんでした: {ex.Message}";
             await _capture.StopAsync();
+            ProcessCombo.IsEnabled = true;
+            RefreshButton.IsEnabled = true;
         }
         finally
         {
@@ -87,17 +94,26 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            PacketText.Text = $"音声データ受信: {packetCount:N0} パケット";
+            PacketText.Text = $"取得対象PID: {_capture.TargetProcessId} / 音声パケット: {packetCount:N0}";
         }, DispatcherPriority.Background);
     }
 
     private async Task StopCaptureAsync()
     {
         CaptureButton.IsEnabled = false;
-        await _capture.StopAsync();
-        CaptureButton.Content = "音声取得開始";
-        StatusText.Text = "音声取得を停止しました。";
-        CaptureButton.IsEnabled = true;
+        try
+        {
+            await _capture.StopAsync();
+            CaptureButton.Content = "音声取得開始";
+            StatusText.Text = "音声取得を停止しました。別のPIDを選択できます。";
+            PacketText.Text = "音声データ: 停止中";
+        }
+        finally
+        {
+            ProcessCombo.IsEnabled = true;
+            RefreshButton.IsEnabled = true;
+            CaptureButton.IsEnabled = true;
+        }
     }
 
     private void OverlayButton_Click(object sender, RoutedEventArgs e)
@@ -111,18 +127,46 @@ public partial class MainWindow : Window
         _overlay.Hide();
     }
 
-    private async void ExitButton_Click(object sender, RoutedEventArgs e)
+    private async Task CleanupAsync()
     {
-        await _capture.StopAsync();
-        _overlay?.Close();
-        Close();
+        try
+        {
+            await _capture.StopAsync();
+        }
+        finally
+        {
+            _overlay?.Close();
+            _overlay = null;
+        }
     }
 
-    protected override async void OnClosed(EventArgs e)
+    protected override async void OnClosing(CancelEventArgs e)
     {
-        await _capture.StopAsync();
-        _overlay?.Close();
-        base.OnClosed(e);
+        if (_allowClose)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        e.Cancel = true;
+        if (_isClosing)
+            return;
+
+        _isClosing = true;
+        IsEnabled = false;
+        try
+        {
+            await CleanupAsync();
+        }
+        catch
+        {
+            // Continue shutting down even if an audio device fails during teardown.
+        }
+        finally
+        {
+            _allowClose = true;
+            Application.Current.Shutdown();
+        }
     }
 }
 
