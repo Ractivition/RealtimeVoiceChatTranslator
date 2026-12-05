@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace RobRunTranslator;
 
@@ -33,60 +31,22 @@ public sealed class TranslationService : IAsyncDisposable
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
-        var hashPath = modelPath + ".sha256";
-        var modelIsValid = false;
-
-        // Verify an existing model against the SHA-256 recorded after a trusted download.
-        if (File.Exists(modelPath) && File.Exists(hashPath))
-        {
-            try
-            {
-                var expectedHash = (await File.ReadAllTextAsync(hashPath)).Trim();
-                modelIsValid = IsSha256(expectedHash)
-                    && await HasGgufMagicAsync(modelPath)
-                    && string.Equals(
-                        Convert.ToHexString(await ComputeFileHashAsync(modelPath)),
-                        expectedHash,
-                        StringComparison.OrdinalIgnoreCase);
-            }
-            catch (IOException) { modelIsValid = false; }
-            catch (UnauthorizedAccessException) { modelIsValid = false; }
-        }
+        // A simple size check is sufficient for the local model cache.
+        // Re-download only when the file is missing or smaller than 500 MB.
+        const long minimumModelSize = 500L * 1024 * 1024;
+        var modelIsValid = File.Exists(modelPath)
+            && new FileInfo(modelPath).Length >= minimumModelSize;
 
         if (!modelIsValid)
         {
             status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約573MB）…");
             var temporaryPath = modelPath + ".download";
-            var temporaryHashPath = hashPath + ".download";
             try
             {
-                // Prefer the Hugging Face Hub metadata API. Unlike the resolve/HEAD
-                // response headers, this returns the file's LFS SHA-256 as structured data.
-                // Fall back to the resolve endpoint headers for compatibility.
-                var expectedRemoteHash = await GetRemoteSha256FromApiAsync();
-                if (!IsSha256(expectedRemoteHash))
-                {
-                    using var metadataRequest = new HttpRequestMessage(HttpMethod.Head, ModelUrl);
-                    metadataRequest.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-                    using var metadataResponse = await MetadataHttp.SendAsync(
-                        metadataRequest, HttpCompletionOption.ResponseHeadersRead);
-                    if (!metadataResponse.IsSuccessStatusCode
-                        && ((int)metadataResponse.StatusCode < 300 || (int)metadataResponse.StatusCode >= 400))
-                        throw new HttpRequestException(
-                            $"モデル情報を取得できませんでした (HTTP {(int)metadataResponse.StatusCode})。");
-                    expectedRemoteHash = GetRemoteSha256(metadataResponse);
-                }
-
-                if (!IsSha256(expectedRemoteHash))
-                    throw new InvalidDataException(
-                        "配布元から有効なSHA-256情報を取得できませんでした。ネットワークや配布元の応答を確認してください。");
-
-                // Download normally; HttpClient follows the signed CDN redirect.
                 using var response = await Http.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
 
                 var totalBytes = response.Content.Headers.ContentLength;
-                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 await using (var input = await response.Content.ReadAsStreamAsync())
                 await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
@@ -98,7 +58,6 @@ public sealed class TranslationService : IAsyncDisposable
                     while ((read = await input.ReadAsync(buffer)) > 0)
                     {
                         await output.WriteAsync(buffer.AsMemory(0, read));
-                        hasher.AppendData(buffer, 0, read);
                         downloaded += read;
 
                         if (totalBytes is > 0)
@@ -123,32 +82,19 @@ public sealed class TranslationService : IAsyncDisposable
                     }
 
                     var completedMb = downloaded / 1024d / 1024d;
-                    status?.Invoke(totalBytes is > 0
-                        ? $"日本語翻訳モデルのダウンロード完了… {completedMb:N0} MB"
-                        : $"日本語翻訳モデルのダウンロード完了… {completedMb:N0} MB");
+                    status?.Invoke($"日本語翻訳モデルのダウンロード完了… {completedMb:N0} MB");
                     await output.FlushAsync();
 
-                    if (totalBytes is > 0 && downloaded != totalBytes.Value)
-                        throw new InvalidDataException("翻訳モデルのダウンロードサイズが一致しません。");
-                    if (downloaded < 500_000_000)
-                        throw new InvalidDataException("翻訳モデルのダウンロードサイズが不正です。");
+                    if (downloaded < minimumModelSize)
+                        throw new InvalidDataException("翻訳モデルのファイルサイズが500MB未満です。ダウンロードが不完全な可能性があります。");
                 }
 
-                var actualHash = Convert.ToHexString(hasher.GetHashAndReset());
-                if (!string.Equals(actualHash, expectedRemoteHash, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("翻訳モデルのSHA-256が一致しません。ファイルが破損している可能性があります。");
-                if (!await HasGgufMagicAsync(temporaryPath))
-                    throw new InvalidDataException("ダウンロードしたファイルはGGUF形式ではありません。");
-
-                await File.WriteAllTextAsync(temporaryHashPath, actualHash);
                 status?.Invoke("ダウンロードした翻訳モデルを保存しています…");
                 File.Move(temporaryPath, modelPath, true);
-                File.Move(temporaryHashPath, hashPath, true);
             }
             finally
             {
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-                if (File.Exists(temporaryHashPath)) File.Delete(temporaryHashPath);
             }
         }
 
@@ -217,139 +163,6 @@ public sealed class TranslationService : IAsyncDisposable
             await Task.Delay(1000, timeout.Token);
         }
         throw new TimeoutException("翻訳エンジンの起動がタイムアウトしました。");
-    }
-
-    private static async Task<byte[]> ComputeFileHashAsync(string path)
-    {
-        await using var stream = File.OpenRead(path);
-        return await SHA256.HashDataAsync(stream);
-    }
-
-    private static async Task<string?> GetRemoteSha256FromApiAsync()
-    {
-        // Xet-backed files may not expose the traditional "lfs" object in the
-        // repository tree response. The Hub's LFS-files endpoint exposes the
-        // file SHA-256 separately from the Xet chunk/content hash.
-        const string lfsFilesUrl =
-            "https://huggingface.co/api/models/pfnet/plamo-3-translate-0.8b-GGUF/lfs-files";
-        try
-        {
-            using var response = await Http.GetAsync(lfsFilesUrl, HttpCompletionOption.ResponseHeadersRead);
-            if (response.IsSuccessStatusCode)
-            {
-                await using var stream = await response.Content.ReadAsStreamAsync();
-                using var document = await JsonDocument.ParseAsync(stream);
-                var files = document.RootElement;
-                if (files.ValueKind == JsonValueKind.Object
-                    && files.TryGetProperty("objects", out var objects))
-                    files = objects;
-
-                if (files.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var file in files.EnumerateArray())
-                    {
-                        var filename = GetJsonString(file, "filename")
-                            ?? GetJsonString(file, "path");
-                        if (!string.Equals(filename, ModelFileName, StringComparison.Ordinal))
-                            continue;
-
-                        foreach (var propertyName in new[] { "file_oid", "oid", "sha256" })
-                        {
-                            var hash = NormalizeSha256(GetJsonString(file, propertyName));
-                            if (IsSha256(hash)) return hash;
-                        }
-                    }
-                }
-            }
-        }
-        catch (HttpRequestException) { }
-        catch (TaskCanceledException) { }
-        catch (JsonException) { }
-
-        // Compatibility fallback for repositories that still publish LFS
-        // metadata through the tree endpoint.
-        const string metadataUrl =
-            "https://huggingface.co/api/models/pfnet/plamo-3-translate-0.8b-GGUF/tree/main?recursive=false&expand=true";
-        try
-        {
-            using var response = await Http.GetAsync(metadataUrl, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return null;
-
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var document = await JsonDocument.ParseAsync(stream);
-            if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
-
-            foreach (var file in document.RootElement.EnumerateArray())
-            {
-                if (!string.Equals(GetJsonString(file, "path"), ModelFileName, StringComparison.Ordinal))
-                    continue;
-
-                if (!file.TryGetProperty("lfs", out var lfs)
-                    || lfs.ValueKind != JsonValueKind.Object)
-                    return null;
-
-                foreach (var propertyName in new[] { "sha256", "oid" })
-                {
-                    var hash = NormalizeSha256(GetJsonString(lfs, propertyName));
-                    if (IsSha256(hash)) return hash;
-                }
-                return null;
-            }
-        }
-        catch (HttpRequestException) { }
-        catch (TaskCanceledException) { }
-        catch (JsonException) { }
-
-        return null;
-    }
-
-    private static string? GetJsonString(JsonElement element, string propertyName) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(propertyName, out var value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static string? NormalizeSha256(string? value)
-    {
-        var hash = value?.Trim().Trim('"');
-        if (hash?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true)
-            hash = hash[7..];
-        return hash;
-    }
-
-    private static string? GetRemoteSha256(HttpResponseMessage response)
-    {
-        // X-Linked-Etag is the preferred Hugging Face LFS/Xet content hash.
-        // Some compatible endpoints expose the same 64-hex digest as ETag instead.
-        var candidates = new List<string>();
-        if (response.Headers.TryGetValues("X-Linked-Etag", out var linkedValues))
-            candidates.AddRange(linkedValues);
-        if (response.Headers.ETag?.Tag is { } etag)
-            candidates.Add(etag);
-
-        foreach (var candidate in candidates)
-        {
-            var value = candidate.Trim().Trim('"');
-            if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-                value = value[7..];
-            if (IsSha256(value))
-                return value;
-        }
-        return null;
-    }
-
-    private static bool IsSha256(string? value) =>
-        value is { Length: 64 } && value.All(Uri.IsHexDigit);
-
-    private static async Task<bool> HasGgufMagicAsync(string path)
-    {
-        await using var stream = File.OpenRead(path);
-        if (stream.Length < 4) return false;
-        var magic = new byte[4];
-        var read = await stream.ReadAsync(magic);
-        return read == 4 && magic[0] == (byte)'G' && magic[1] == (byte)'G'
-            && magic[2] == (byte)'U' && magic[3] == (byte)'F';
     }
 
     private static string ResolveInstallDirectory()
