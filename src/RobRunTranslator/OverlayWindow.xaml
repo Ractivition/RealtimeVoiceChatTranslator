@@ -5,12 +5,13 @@
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual" ResizeMode="NoResize">
     <Border Background="#D9000000" CornerRadius="10" Padding="22,12"
-            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1100">
+            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1100"
+            MouseLeftButtonDown="OverlayBorder_MouseLeftButtonDown">
         <StackPanel>
-            <TextBlock Text="原文" Foreground="#80C7FF" FontSize="12"
+            <TextBlock Text="原文" Foreground="#80C7FF" FontSize="11"
                        FontWeight="SemiBold" Margin="0,0,0,3"/>
             <TextBlock x:Name="EnglishSubtitleText" Text="Waiting for voice chat..."
-                       Foreground="White" FontSize="23" TextWrapping="Wrap"/>
+                       Foreground="White" FontSize="19" TextWrapping="Wrap"/>
             <TextBlock Text="日本語訳" Foreground="#65D6A6" FontSize="12"
                        FontWeight="SemiBold" Margin="0,10,0,3"/>
             <TextBlock x:Name="JapaneseSubtitleText" Text="翻訳を待っています…"
