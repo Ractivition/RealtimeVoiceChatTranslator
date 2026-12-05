@@ -135,14 +135,22 @@ public partial class MainWindow : Window
 
         var sequence = Interlocked.Increment(ref _subtitleSequence);
         const string initialTranslation = "翻訳中…";
-        Dispatcher.BeginInvoke(() =>
+        // Show the recognized English immediately on the UI thread.
+        // Do not wait for model initialization or Japanese translation.
+        void DisplayOriginal()
         {
             if (_isClosing) return;
             RecognizedText.Text = text;
             TranslationText.Text = initialTranslation;
             _overlay?.AddSubtitle(sequence, text);
-        }, DispatcherPriority.Background);
+        }
 
+        if (Dispatcher.CheckAccess())
+            DisplayOriginal();
+        else
+            Dispatcher.Invoke(DisplayOriginal, DispatcherPriority.Normal);
+
+        // Translation runs independently after the original subtitle is visible.
         _ = TranslateAndDisplayAsync(text, sequence);
     }
 
