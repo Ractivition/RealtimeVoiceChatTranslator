@@ -143,7 +143,7 @@ internal static class Program
 
     private static bool IsUserData(string relativePath)
     {
-        var normalized = relativePath.Replace('/', '\');
+        var normalized = relativePath.Replace('/', '\\');
         return normalized.Equals("overlay-settings.json", StringComparison.OrdinalIgnoreCase)
             || normalized.StartsWith("Models\\", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("Models", StringComparison.OrdinalIgnoreCase);
