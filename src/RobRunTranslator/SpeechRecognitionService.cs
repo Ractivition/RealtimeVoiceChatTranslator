@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
@@ -43,20 +44,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
             // Keep downloaded models beside the portable EXE.
             var modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
             Directory.CreateDirectory(modelDirectory);
-            var modelPath = Path.Combine(modelDirectory, "ggml-base.bin");
-
-            // Migrate a previously downloaded model from the old per-user location.
-            var legacyModelPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "RobRunTranslator", "Models", "ggml-base.bin");
-            if (!File.Exists(modelPath) && File.Exists(legacyModelPath) &&
-                new FileInfo(legacyModelPath).Length >= 50_000_000)
-            {
-                status?.Invoke("既存の音声認識モデルをアプリのフォルダへ移動しています…");
-                var migrationPath = modelPath + ".migrate";
-                await Task.Run(() => File.Copy(legacyModelPath, migrationPath, false));
-                File.Move(migrationPath, modelPath, true);
-                try { File.Delete(legacyModelPath); } catch { /* Keep the original if it is still in use. */ }
-            }
+            var modelPath = Path.Combine(modelDirectory, "ggml-base.en.bin");
 
             if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 50_000_000)
             {
@@ -64,7 +52,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 var temporaryPath = modelPath + ".download";
                 try
                 {
-                    using var modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlType.Base);
+                    using var modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlType.BaseEn);
                     await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
                         await modelStream.CopyToAsync(output);
                     File.Move(temporaryPath, modelPath, true);
@@ -93,7 +81,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
             _factory = WhisperFactory.FromPath(modelPath);
             // Detect the spoken language separately for each audio segment.
             // Leave language unset so Whisper can auto-detect it per segment.
-            _processor = _factory.CreateBuilder().Build();
+            _processor = _factory.CreateBuilder().WithLanguage("en").WithNoContext().Build();
             _worker = Task.Run(ProcessQueueAsync);
             _initialized = true;
 
@@ -132,28 +120,15 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 if (speechSamples.Length < 4000)
                     continue;
 
-                // Identify the language before transcription so only English is translated.
-                var (detectedLanguage, languageProbability) =
-                    _processor!.DetectLanguageWithProbability(speechSamples);
-                var isEnglish = string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase)
-                                && languageProbability >= 0.45f;
-
-                // English is the only supported language. Discard every other language
-                // before transcription so foreign speech never appears in the subtitles.
-                if (!isEnglish)
-                    continue;
-
-                _processor.ChangeLanguage("en");
-
-                var wavBytes = CreateWav(speechSamples);
-                await using var wavStream = new MemoryStream(wavBytes, writable: false);
+                // base.en and fixed English decoding avoid a separate language-detection pass.
+                using var wavStream = CreateWavStream(speechSamples);
                 await foreach (var result in _processor!.ProcessAsync(wavStream))
                 {
                     var text = result.Text?.Trim();
                     if (ShouldIgnoreTranscription(text))
                         continue;
 
-                    TextRecognized?.Invoke(text!, isEnglish);
+                    TextRecognized?.Invoke(text!, true);
                 }
             }
             catch (Exception ex)
@@ -184,7 +159,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                || normalized.Equals("NO SPEECH", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static byte[] CreateWav(float[] samples)
+    private static MemoryStream CreateWavStream(float[] samples)
     {
         // Whisper's WAV reader expects standard integer PCM, not IEEE float WAV.
         // Convert normalized float samples to mono, 16 kHz, signed 16-bit PCM.
@@ -195,8 +170,8 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         const int byteRate = sampleRate * blockAlign;
         var dataLength = samples.Length * (bitsPerSample / 8);
 
-        using var stream = new MemoryStream(44 + dataLength);
-        using var writer = new BinaryWriter(stream);
+        var stream = new MemoryStream(44 + dataLength);
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.ASCII, leaveOpen: true);
         writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
         writer.Write(36 + dataLength);
         writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
@@ -219,7 +194,8 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         }
 
         writer.Flush();
-        return stream.ToArray();
+        stream.Position = 0;
+        return stream;
     }
 
     public async ValueTask DisposeAsync()
