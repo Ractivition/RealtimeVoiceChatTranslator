@@ -8,13 +8,14 @@ public sealed class AudioCaptureController
 {
     private WasapiRecorder? _recorder;
     private long _packetCount;
+    private int? _targetProcessId;
+    private int _stopInProgress;
 
-    // Process loopback defaults to 44.1 kHz stereo IEEE float.
-    // Ignore silent buffers and near-digital-silence so the UI reflects actual audio.
     private const float AudibleRmsThreshold = 0.0005f;
 
     public bool IsRunning => _recorder is not null;
     public long PacketCount => Interlocked.Read(ref _packetCount);
+    public int? TargetProcessId => _targetProcessId;
 
     public async Task StartAsync(int processId, Action<long> packetReceived)
     {
@@ -24,59 +25,90 @@ public sealed class AudioCaptureController
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             throw new PlatformNotSupportedException("プロセス単位の音声取得にはWindows 10 version 2004以降が必要です。");
 
+        using var process = System.Diagnostics.Process.GetProcessById(processId);
+        if (process.HasExited)
+            throw new InvalidOperationException("選択したプロセスは既に終了しています。");
+
         Interlocked.Exchange(ref _packetCount, 0);
+        _targetProcessId = processId;
 
-        var recorder = await new WasapiRecorderBuilder()
-            .WithProcessLoopback((uint)processId, ProcessLoopbackMode.IncludeTargetProcessTree)
-            .BuildAsync();
-
-        recorder.DataAvailable += (buffer, flags, _, _) =>
+        WasapiRecorder? recorder = null;
+        try
         {
-            if (buffer.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
-                return;
+            recorder = await new WasapiRecorderBuilder()
+                .WithProcessLoopback((uint)processId, ProcessLoopbackMode.IncludeTargetProcessTree)
+                .BuildAsync();
 
-            // The process-loopback default format is IEEE float. Measure its RMS
-            // level so silent/near-silent packets are not mistaken for game audio.
-            var samples = MemoryMarshal.Cast<byte, float>(buffer);
-            if (samples.IsEmpty)
-                return;
-
-            double sumSquares = 0;
-            foreach (var sample in samples)
+            recorder.DataAvailable += (buffer, flags, _, _) =>
             {
-                if (!float.IsFinite(sample))
-                    continue;
+                if (buffer.IsEmpty || (flags & AudioClientBufferFlags.Silent) != 0)
+                    return;
 
-                sumSquares += sample * sample;
-            }
+                var samples = MemoryMarshal.Cast<byte, float>(buffer);
+                if (samples.IsEmpty)
+                    return;
 
-            var rms = Math.Sqrt(sumSquares / samples.Length);
-            if (rms < AudibleRmsThreshold)
-                return;
+                double sumSquares = 0;
+                var validSamples = 0;
+                foreach (var sample in samples)
+                {
+                    if (!float.IsFinite(sample))
+                        continue;
 
-            var count = Interlocked.Increment(ref _packetCount);
-            if (count == 1 || count % 20 == 0)
-                packetReceived(count);
-        };
+                    sumSquares += sample * sample;
+                    validSamples++;
+                }
 
-        _recorder = recorder;
-        recorder.StartRecording();
+                if (validSamples == 0)
+                    return;
+
+                var rms = Math.Sqrt(sumSquares / validSamples);
+                if (rms < AudibleRmsThreshold)
+                    return;
+
+                var count = Interlocked.Increment(ref _packetCount);
+                if (count == 1 || count % 20 == 0)
+                    packetReceived(count);
+            };
+
+            recorder.StartRecording();
+            _recorder = recorder;
+        }
+        catch
+        {
+            _targetProcessId = null;
+            if (recorder is not null)
+                await recorder.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task StopAsync()
     {
+        if (Interlocked.Exchange(ref _stopInProgress, 1) != 0)
+            return;
+
         var recorder = _recorder;
         _recorder = null;
-        if (recorder is null)
-            return;
+        _targetProcessId = null;
 
         try
         {
-            recorder.StopRecording();
+            if (recorder is null)
+                return;
+
+            try
+            {
+                recorder.StopRecording();
+            }
+            finally
+            {
+                await recorder.DisposeAsync();
+            }
         }
         finally
         {
-            await recorder.DisposeAsync();
+            Interlocked.Exchange(ref _stopInProgress, 0);
         }
     }
 }
