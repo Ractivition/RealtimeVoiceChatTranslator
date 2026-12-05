@@ -135,7 +135,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = Path.Combine(GetInstallDirectory(), "app", "overlay-settings.json");
+            var path = Path.Combine(InstallPaths.ApplicationDirectory, "overlay-settings.json");
             File.WriteAllText(path, JsonSerializer.Serialize(_overlaySettings, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { /* Settings are optional; keep shutting down if the folder is read-only. */ }
