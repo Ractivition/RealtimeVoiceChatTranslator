@@ -57,12 +57,12 @@ jobs:
 
       - name: Package app
         shell: pwsh
-        run: Compress-Archive -Path publish/* -DestinationPath RobRunTranslator-win-x64.zip
+        run: Compress-Archive -Path publish/* -DestinationPath RealtimeVoiceChatTranslator-win-x64.zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RobRunTranslator-win-x64
-          path: RobRunTranslator-win-x64.zip
+          name: RealtimeVoiceChatTranslator-win-x64
+          path: RealtimeVoiceChatTranslator-win-x64.zip
           if-no-files-found: error
           retention-days: 14
