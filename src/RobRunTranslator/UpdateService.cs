@@ -195,7 +195,7 @@ public sealed class UpdateService
             var start = new ProcessStartInfo
             {
                 FileName = updaterPath,
-                UseShellExecute = true,
+                UseShellExecute = false,
                 WorkingDirectory = workDirectory
             };
             start.ArgumentList.Add("--apply");
