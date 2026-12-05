@@ -9,7 +9,7 @@
             MouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown">
         <ScrollViewer x:Name="HistoryScroll"
                       Width="1500" Height="126"
-                      VerticalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Hidden"
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="True">
             <ItemsControl ItemsSource="{Binding SubtitleLines, RelativeSource={RelativeSource AncestorType=Window}}">
