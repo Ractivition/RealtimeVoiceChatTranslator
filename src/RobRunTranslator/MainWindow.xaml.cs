@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TemporaryDirectoryCleanup.CleanupStaleOwnedTempDirectories();
         var version = typeof(MainWindow).Assembly.GetName().Version;
         VersionText.Text = $"v{version?.ToString(3) ?? "unknown"}";
         UpdateWashingtonTime();
