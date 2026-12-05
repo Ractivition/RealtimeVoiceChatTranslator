@@ -12,10 +12,21 @@ $green = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
   (New-Object System.Drawing.Rectangle(82, 92, 154, 140)),
   [System.Drawing.Color]::FromArgb(75, 255, 130), [System.Drawing.Color]::FromArgb(0, 170, 105), 45)
 $outline = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(18, 28, 48), 9)
-$g.FillRoundedRectangle($green, 82, 92, 154, 140, 32)
-$g.DrawRoundedRectangle($outline, 82, 92, 154, 140, 32)
-$g.FillRoundedRectangle($blue, 18, 24, 164, 150, 34)
-$g.DrawRoundedRectangle($outline, 18, 24, 164, 150, 34)
+function New-RoundedPath([int]$x, [int]$y, [int]$w, [int]$h, [int]$r) {
+  $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $d = $r * 2
+  $p.AddArc($x, $y, $d, $d, 180, 90)
+  $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+  $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+  $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+  $p.CloseFigure()
+  return $p
+}
+$pathGreen = New-RoundedPath 82 92 154 140 32
+$g.FillPath($green, $pathGreen); $g.DrawPath($outline, $pathGreen)
+$pathBlue = New-RoundedPath 18 24 164 150 34
+$g.FillPath($blue, $pathBlue); $g.DrawPath($outline, $pathBlue)
+$pathGreen.Dispose(); $pathBlue.Dispose()
 $white = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 13)
 $white.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
 $white.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
