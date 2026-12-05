@@ -185,7 +185,7 @@ public partial class MainWindow : Window
             RefreshButton.IsEnabled = false;
             await _speech.InitializeAsync(message => SetStatus(message));
             SetStatus($"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…");
-            await _capture.StartAsync(selected.Id, OnAudioPacket);
+            await _capture.StartAsync(selected.Id);
             AudioCaptureStatusText.Text = "音声データ: 受信待ち…";
             AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(128, 199, 255));
@@ -244,12 +244,6 @@ public partial class MainWindow : Window
                 displayError ? (byte)255 : (byte)243,
                 displayError ? (byte)107 : (byte)244,
                 displayError ? (byte)107 : (byte)246));
-    }
-
-    private void OnAudioPacket(long packetCount)
-    {
-        // Packet timing and signal level are sampled by the UI timer to avoid
-        // dispatching every audio callback onto the UI thread.
     }
 
     private void UpdateAudioCaptureStatus()
