@@ -149,18 +149,20 @@ public partial class MainWindow : Window
             var japanese = await _translation.TranslateAsync(english);
             Dispatcher.BeginInvoke(() =>
             {
-                if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
-                TranslationText.Text = japanese;
+                if (_isClosing) return;
                 _overlay?.SetTranslation(sequence, japanese);
+                if (sequence == Interlocked.Read(ref _subtitleSequence))
+                    TranslationText.Text = japanese;
             }, DispatcherPriority.Background);
         }
         catch
         {
             Dispatcher.BeginInvoke(() =>
             {
-                if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
-                TranslationText.Text = "翻訳できませんでした";
+                if (_isClosing) return;
                 _overlay?.SetTranslation(sequence, "翻訳できませんでした");
+                if (sequence == Interlocked.Read(ref _subtitleSequence))
+                    TranslationText.Text = "翻訳できませんでした";
             }, DispatcherPriority.Background);
         }
     }
