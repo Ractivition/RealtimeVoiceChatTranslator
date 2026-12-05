@@ -25,7 +25,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         _overlaySettings = LoadOverlaySettings();
         OpacitySlider.Value = _overlaySettings.OpacityPercent;
-        WidthSlider.Value = _overlaySettings.Width;
         _settingsReady = true;
         UpdateOverlaySettingLabels();
         _capture.AudioSegmentAvailable += samples => _speech.Enqueue(samples);
@@ -44,16 +43,13 @@ public partial class MainWindow : Window
         if (!_settingsReady) return;
 
         _overlaySettings.OpacityPercent = (int)Math.Round(OpacitySlider.Value);
-        _overlaySettings.Width = (int)Math.Round(WidthSlider.Value);
         UpdateOverlaySettingLabels();
         _overlay?.SetOpacity(_overlaySettings.OpacityPercent);
-        _overlay?.SetOverlayWidth(_overlaySettings.Width);
     }
 
     private void UpdateOverlaySettingLabels()
     {
         OpacityValueText.Text = $"{_overlaySettings.OpacityPercent}%";
-        WidthValueText.Text = $"{_overlaySettings.Width}px";
     }
 
     private static OverlaySettings LoadOverlaySettings()
@@ -89,11 +85,9 @@ public partial class MainWindow : Window
                 try { return new ProcessOption(p.Id, p.ProcessName, p.MainWindowTitle); }
                 catch { return null; }
             })
-            .Where(p => p is not null && (!string.IsNullOrWhiteSpace(p.Title)
-                                          || p.Name.Contains("rob", StringComparison.OrdinalIgnoreCase)))
+            .Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Title))
             .Cast<ProcessOption>()
-            .OrderByDescending(p => p.Name.Contains("rob", StringComparison.OrdinalIgnoreCase))
-            .ThenBy(p => p.Name)
+            .OrderBy(p => p.Name)
             .ToList();
 
         ProcessCombo.ItemsSource = processes;
@@ -103,8 +97,8 @@ public partial class MainWindow : Window
             ProcessCombo.SelectedIndex = 0;
 
         StatusText.Text = processes.Count == 0
-            ? "ゲームが見つかりません。ROB RUNを起動してから再検索してください。"
-            : $"{processes.Count} 個のプロセスが見つかりました。ROB RUN本体を選択してください。";
+            ? "対象アプリが見つかりません。アプリを起動してから再検索してください。"
+            : $"{processes.Count} 個のプロセスが見つかりました。音声を取得するアプリを選択してください。";
     }
 
     private async void CaptureButton_Click(object sender, RoutedEventArgs e)
@@ -259,8 +253,6 @@ public partial class MainWindow : Window
             {
                 _overlaySettings.Width = width;
                 _overlaySettings.Height = height;
-                if (Math.Abs(WidthSlider.Value - width) > 0.5)
-                    WidthSlider.Value = width;
                 UpdateOverlaySettingLabels();
             };
             _overlay.Show();
