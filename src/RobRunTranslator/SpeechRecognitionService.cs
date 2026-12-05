@@ -39,11 +39,23 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
             if (_initialized)
                 return;
 
-            var modelDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "RobRunTranslator", "Models");
+            // Keep downloaded models beside the portable EXE.
+            var modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
             Directory.CreateDirectory(modelDirectory);
             var modelPath = Path.Combine(modelDirectory, "ggml-base.bin");
+
+            // Migrate a previously downloaded model from the old per-user location.
+            var legacyModelPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RobRunTranslator", "Models", "ggml-base.bin");
+            if (!File.Exists(modelPath) && File.Exists(legacyModelPath) &&
+                new FileInfo(legacyModelPath).Length >= 50_000_000)
+            {
+                status?.Invoke("既存の音声認識モデルをアプリのフォルダへ移動しています…");
+                var migrationPath = modelPath + ".migrate";
+                await Task.Run(() => File.Copy(legacyModelPath, migrationPath, false));
+                File.Move(migrationPath, modelPath, true);
+                try { File.Delete(legacyModelPath); } catch { /* Keep the original if it is still in use. */ }
+            }
 
             if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 50_000_000)
             {
@@ -78,8 +90,9 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
             _vad = new Vad();
 
             _factory = WhisperFactory.FromPath(modelPath);
+            // Detect the spoken language separately for each audio segment.
             _processor = _factory.CreateBuilder()
-                .WithLanguage("en")
+                .WithLanguage("auto")
                 .Build();
             _worker = Task.Run(ProcessQueueAsync);
             _initialized = true;
@@ -119,13 +132,24 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 if (speechSamples.Length < 4000)
                     continue;
 
+                // Identify the language before transcription so only English is translated.
+                var (detectedLanguage, languageProbability) =
+                    _processor!.DetectLanguageWithProbability(speechSamples);
+                var isEnglish = string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase)
+                                && languageProbability >= 0.45f;
+
+                if (!string.IsNullOrWhiteSpace(detectedLanguage))
+                    _processor.ChangeLanguage(detectedLanguage);
+                else
+                    _processor.ChangeLanguage(null);
+
                 var wavBytes = CreateWav(speechSamples);
                 await using var wavStream = new MemoryStream(wavBytes, writable: false);
                 await foreach (var result in _processor!.ProcessAsync(wavStream))
                 {
                     var text = result.Text?.Trim();
                     if (!string.IsNullOrWhiteSpace(text))
-                        TextRecognized?.Invoke(text);
+                        TextRecognized?.Invoke(text, isEnglish);
                 }
             }
             catch (Exception ex)
