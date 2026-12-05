@@ -8,7 +8,7 @@ namespace RobRunTranslator;
 
 public sealed class UpdateService
 {
-    private const string LatestReleaseUrl = "https://api.github.com/repos/Ractivition/rob-run-translator/releases/latest";
+    private const string LatestReleaseUrl = "https://api.github.com/repos/Ractivition/RealtimeVoiceChatTranslator/releases/latest";
     private const string PackageName = "RealtimeVoiceChatTranslator-win-x64.zip";
     private static readonly HttpClient Client = CreateClient();
 
@@ -64,6 +64,7 @@ public sealed class UpdateService
         UpdateRelease release,
         string applicationDirectory,
         int currentProcessId,
+        Action<string>? status = null,
         CancellationToken cancellationToken = default)
     {
         var updaterSource = Path.Combine(applicationDirectory, "app", "RealtimeVoiceChatUpdater.exe");
@@ -75,12 +76,62 @@ public sealed class UpdateService
         var packagePath = Path.Combine(workDirectory, PackageName);
         var updaterPath = Path.Combine(workDirectory, "RealtimeVoiceChatUpdater.exe");
 
-        using (var response = await Client.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        try
         {
-            response.EnsureSuccessStatusCode();
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var output = new FileStream(packagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await input.CopyToAsync(output, cancellationToken);
+            using (var response = await Client.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            {
+                response.EnsureSuccessStatusCode();
+                var totalBytes = response.Content.Headers.ContentLength;
+                await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var output = new FileStream(packagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var buffer = new byte[1024 * 1024];
+                long downloaded = 0;
+                var lastPercent = -5;
+                int read;
+                while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    downloaded += read;
+                    if (totalBytes is > 0)
+                    {
+                        var percent = (int)(downloaded * 100 / totalBytes.Value);
+                        if (percent >= lastPercent + 5)
+                        {
+                            lastPercent = percent;
+                            var downloadedMb = downloaded / 1024d / 1024d;
+                            var totalMb = totalBytes.Value / 1024d / 1024d;
+                            status?.Invoke($"アップデートをダウンロードしています… {downloadedMb:N0} / {totalMb:N0} MB ({percent}%)");
+                        }
+                    }
+                    else if (downloaded % (10 * 1024 * 1024) < read)
+                    {
+                        status?.Invoke($"アップデートをダウンロードしています… {downloaded / 1024d / 1024d:N0} MB");
+                    }
+                }
+                await output.FlushAsync(cancellationToken);
+            }
+
+            status?.Invoke("更新プログラムを起動しています…");
+            File.Copy(updaterSource, updaterPath, overwrite: true);
+            var start = new ProcessStartInfo
+            {
+                FileName = updaterPath,
+                UseShellExecute = true,
+                WorkingDirectory = workDirectory
+            };
+            start.ArgumentList.Add("--apply");
+            start.ArgumentList.Add(Path.GetFullPath(applicationDirectory));
+            start.ArgumentList.Add(packagePath);
+            start.ArgumentList.Add(currentProcessId.ToString());
+            start.ArgumentList.Add(Path.Combine(applicationDirectory, "RealtimeVoiceChatTranslator.exe"));
+            var updaterProcess = Process.Start(start);
+            if (updaterProcess is null)
+                throw new InvalidOperationException("更新プログラムを起動できませんでした。");
+        }
+        catch
+        {
+            try { Directory.Delete(workDirectory, recursive: true); } catch { }
+            throw;
         }
 
         File.Copy(updaterSource, updaterPath, overwrite: true);
