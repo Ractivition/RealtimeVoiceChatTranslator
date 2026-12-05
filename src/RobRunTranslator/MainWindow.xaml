@@ -15,18 +15,16 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-
         <StackPanel Grid.Row="0">
             <TextBlock Text="ROB RUN Translator" FontSize="25" FontWeight="Bold"/>
             <TextBlock Text="ゲーム内VCを日本語字幕にするツール" Margin="0,5,0,0"
                        Foreground="#AAB2C0" FontSize="13"/>
         </StackPanel>
-
         <Border Grid.Row="1" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,18,0,14">
             <StackPanel>
                 <TextBlock Text="ゲーム音声の取得先プロセス" Foreground="#AAB2C0" FontSize="12"/>
                 <DockPanel Margin="0,8,0,0">
-                    <Button DockPanel.Dock="Right" Content="再検索" Width="76" Height="32"
+                    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="再検索" Width="76" Height="32"
                             Click="RefreshProcesses_Click" Background="#343B49" Foreground="White"
                             BorderThickness="0" Margin="8,0,0,0"/>
                     <ComboBox x:Name="ProcessCombo" Height="32" VerticalContentAlignment="Center"
@@ -36,7 +34,6 @@
                            Foreground="#8993A3" FontSize="11" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
-
         <Border Grid.Row="2" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,0,0,14">
             <StackPanel>
                 <TextBlock Text="音声取得テスト" Foreground="#AAB2C0" FontSize="12"/>
@@ -54,13 +51,11 @@
                            Foreground="#80C7FF" FontSize="12" Margin="0,4,0,0"/>
             </StackPanel>
         </Border>
-
         <StackPanel Grid.Row="3">
             <TextBlock Text="字幕オーバーレイ" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <TextBlock Text="音声認識と翻訳は次の段階で接続します。まずは選択したゲームプロセスの音声だけを取得できるか確認します。"
                        Foreground="#AAB2C0" TextWrapping="Wrap" FontSize="12"/>
         </StackPanel>
-
         <DockPanel Grid.Row="4" LastChildFill="False">
             <TextBlock Text="ROB RUN専用 / Windows 11" Foreground="#687386"
                        VerticalAlignment="Center" FontSize="11"/>
