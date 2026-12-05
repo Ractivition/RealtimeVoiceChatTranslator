@@ -160,12 +160,12 @@ public partial class MainWindow : Window
             SetStatus($"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…");
             await _capture.StartAsync(selected.Id, OnAudioPacket);
             CaptureButton.Content = "音声認識停止";
-            SetStatus($"取得対象: {selected.Name} (PID {selected.Id})。英語VCを待っています。");
+            SetStatus($"取得対象: {selected.Name} (PID {selected.Id})。リアルタイム翻訳中...");
             // Retry translation initialization on the next start if the previous attempt failed.
             if (_translationInitialization is null
                 || (_translationInitialization.IsCompletedSuccessfully && !_translationInitialization.Result))
             {
-                _translationInitialization = InitializeTranslationAsync();
+                _translationInitialization = InitializeTranslationAsync($"取得対象: {selected.Name} (PID {selected.Id})。リアルタイム翻訳中...");
             }
         }
         catch (Exception ex)
@@ -178,7 +178,7 @@ public partial class MainWindow : Window
         finally { CaptureButton.IsEnabled = true; }
     }
 
-    private async Task<bool> InitializeTranslationAsync()
+    private async Task<bool> InitializeTranslationAsync(string readyStatus)
     {
         _translationError = null;
         SetStatus("翻訳エンジンを準備しています…");
@@ -190,7 +190,7 @@ public partial class MainWindow : Window
                     SetStatus(message);
             }, DispatcherPriority.Background));
             _translationError = null;
-            SetStatus("翻訳エンジンの準備ができました。");
+            SetStatus(readyStatus);
             return true;
         }
         catch (Exception ex)
