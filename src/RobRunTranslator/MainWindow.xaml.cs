@@ -10,6 +10,9 @@ public partial class MainWindow : Window
     private OverlayWindow? _overlay;
     private readonly AudioCaptureController _capture = new();
     private readonly SpeechRecognitionService _speech = new();
+    private readonly TranslationService _translation = new();
+    private Task? _translationInitialization;
+    private long _subtitleSequence;
     private bool _isClosing;
     private bool _allowClose;
 
@@ -20,14 +23,12 @@ public partial class MainWindow : Window
         _speech.TextRecognized += OnTextRecognized;
         _speech.RecognitionError += message => Dispatcher.BeginInvoke(() =>
         {
-            if (!_isClosing)
-                StatusText.Text = $"音声認識エラー: {message}";
+            if (!_isClosing) StatusText.Text = $"音声認識エラー: {message}";
         }, DispatcherPriority.Background);
         RefreshProcesses();
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e) => Close();
-
     private void RefreshProcesses_Click(object sender, RoutedEventArgs e) => RefreshProcesses();
 
     private void RefreshProcesses()
@@ -64,7 +65,6 @@ public partial class MainWindow : Window
             await StopCaptureAsync();
             return;
         }
-
         if (ProcessCombo.SelectedItem is not ProcessOption selected)
         {
             StatusText.Text = "先にゲームのプロセスを選択してください。";
@@ -76,12 +76,12 @@ public partial class MainWindow : Window
             CaptureButton.IsEnabled = false;
             ProcessCombo.IsEnabled = false;
             RefreshButton.IsEnabled = false;
-
             await _speech.InitializeAsync(message => StatusText.Text = message);
             StatusText.Text = $"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…";
             await _capture.StartAsync(selected.Id, OnAudioPacket);
             CaptureButton.Content = "音声認識停止";
             StatusText.Text = $"取得対象: {selected.Name} (PID {selected.Id})。英語VCを待っています。";
+            _translationInitialization ??= InitializeTranslationAsync();
         }
         catch (Exception ex)
         {
@@ -90,9 +90,25 @@ public partial class MainWindow : Window
             ProcessCombo.IsEnabled = true;
             RefreshButton.IsEnabled = true;
         }
-        finally
+        finally { CaptureButton.IsEnabled = true; }
+    }
+
+    private async Task InitializeTranslationAsync()
+    {
+        try
         {
-            CaptureButton.IsEnabled = true;
+            await _translation.InitializeAsync(message => Dispatcher.BeginInvoke(() =>
+            {
+                if (!_isClosing) StatusText.Text = message;
+            }, DispatcherPriority.Background));
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!_isClosing) StatusText.Text = $"翻訳エンジンエラー: {ex.Message}";
+            }, DispatcherPriority.Background);
+            throw;
         }
     }
 
@@ -107,14 +123,40 @@ public partial class MainWindow : Window
 
     private void OnTextRecognized(string text)
     {
+        var sequence = Interlocked.Increment(ref _subtitleSequence);
         Dispatcher.BeginInvoke(() =>
         {
-            if (_isClosing)
-                return;
-
+            if (_isClosing) return;
             RecognizedText.Text = text;
-            _overlay?.SetSubtitle(text);
+            TranslationText.Text = "翻訳中…";
+            _overlay?.SetSubtitle(text, "翻訳中…");
         }, DispatcherPriority.Background);
+        _ = TranslateAndDisplayAsync(text, sequence);
+    }
+
+    private async Task TranslateAndDisplayAsync(string english, long sequence)
+    {
+        try
+        {
+            if (_translationInitialization is null) return;
+            await _translationInitialization;
+            var japanese = await _translation.TranslateAsync(english);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
+                TranslationText.Text = japanese;
+                _overlay?.SetTranslation(japanese);
+            }, DispatcherPriority.Background);
+        }
+        catch
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
+                TranslationText.Text = "翻訳できませんでした";
+                _overlay?.SetTranslation("翻訳できませんでした");
+            }, DispatcherPriority.Background);
+        }
     }
 
     private async Task StopCaptureAsync()
@@ -141,8 +183,8 @@ public partial class MainWindow : Window
         {
             _overlay = new OverlayWindow();
             _overlay.Show();
-            if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
-                _overlay.SetSubtitle(RecognizedText.Text);
+            _overlay.SetSubtitle(RecognizedText.Text,
+                string.IsNullOrWhiteSpace(TranslationText.Text) ? "翻訳を待っています…" : TranslationText.Text);
             return;
         }
         _overlay.Hide();
@@ -150,13 +192,11 @@ public partial class MainWindow : Window
 
     private async Task CleanupAsync()
     {
-        try
-        {
-            await _capture.StopAsync();
-        }
+        try { await _capture.StopAsync(); }
         finally
         {
             await _speech.DisposeAsync();
+            await _translation.DisposeAsync();
             _overlay?.Close();
             _overlay = null;
         }
@@ -164,16 +204,9 @@ public partial class MainWindow : Window
 
     protected override async void OnClosing(CancelEventArgs e)
     {
-        if (_allowClose)
-        {
-            base.OnClosing(e);
-            return;
-        }
-
+        if (_allowClose) { base.OnClosing(e); return; }
         e.Cancel = true;
-        if (_isClosing)
-            return;
-
+        if (_isClosing) return;
         _isClosing = true;
         IsEnabled = false;
         try { await CleanupAsync(); }
