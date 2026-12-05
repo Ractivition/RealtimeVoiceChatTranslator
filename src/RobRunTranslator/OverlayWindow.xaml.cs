@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows.Media;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
@@ -34,15 +35,28 @@ public partial class OverlayWindow : Window
     public ObservableCollection<SubtitleLine> SubtitleLines { get; } = new();
     private readonly Dictionary<long, SubtitleLine> _lineBySequence = new();
 
-    public OverlayWindow()
+    public OverlayWindow(int opacityPercent = 60, int overlayWidth = 1350)
     {
         InitializeComponent();
+        SetOpacity(opacityPercent);
+        SetOverlayWidth(overlayWidth);
         DataContext = this;
         Loaded += (_, _) =>
         {
             Left = Math.Max(0, (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2);
             Top = Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight - 90);
         };
+    }
+
+    public void SetOpacity(int opacityPercent)
+    {
+        var alpha = (byte)Math.Clamp(Math.Round(opacityPercent / 100d * 255), 0, 255);
+        OverlayBackground.Background = new SolidColorBrush(Color.FromArgb(alpha, 0, 0, 0));
+    }
+
+    public void SetOverlayWidth(int width)
+    {
+        HistoryScroll.Width = Math.Clamp(width, 600, 1600);
     }
 
     private void OverlaySurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
