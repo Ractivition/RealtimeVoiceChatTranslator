@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <cwchar>
 
 static std::wstring QuoteArgument(const std::wstring& value)
 {
@@ -12,25 +13,25 @@ static std::wstring QuoteArgument(const std::wstring& value)
     size_t backslashes = 0;
     for (wchar_t ch : value)
     {
-        if (ch == L'\\\\')
+        if (ch == L'\\')
         {
             ++backslashes;
         }
-        else if (ch == L'\"')
+        else if (ch == L'"')
         {
-            result.append(backslashes * 2 + 1, L'\\\\');
-            result.push_back(L'\"');
+            result.append(backslashes * 2 + 1, L'\\');
+            result.push_back(L'"');
             backslashes = 0;
         }
         else
         {
-            result.append(backslashes, L'\\\\');
+            result.append(backslashes, L'\\');
             result.push_back(ch);
             backslashes = 0;
         }
     }
-    result.append(backslashes * 2, L'\\\\');
-    result.push_back(L'\"');
+    result.append(backslashes * 2, L'\\');
+    result.push_back(L'"');
     return result;
 }
 
@@ -53,10 +54,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         return 1;
     }
 
-    // Put the managed app directory on PATH as an additional native DLL search location.
-    // The executable directory is also App/, so ordinary Windows DLL probing finds its DLLs.
+    // App/ is both the managed application directory and the native DLL search directory.
     DWORD pathLength = GetEnvironmentVariableW(L"PATH", nullptr, 0);
-    std::wstring pathValue(pathLength ? pathLength : 1, L'\\0');
+    std::wstring pathValue(pathLength ? pathLength : 1, L'\0');
     if (pathLength > 1)
     {
         GetEnvironmentVariableW(L"PATH", pathValue.data(), pathLength);
@@ -87,12 +87,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     startupInfo.cb = sizeof(startupInfo);
     PROCESS_INFORMATION processInfo{};
     std::vector<wchar_t> mutableCommand(commandLine.begin(), commandLine.end());
-    mutableCommand.push_back(L'\\0');
+    mutableCommand.push_back(L'\0');
     if (!CreateProcessW(appExecutable.c_str(), mutableCommand.data(), nullptr, nullptr, FALSE,
         CREATE_UNICODE_ENVIRONMENT, nullptr, appDirectory.c_str(), &startupInfo, &processInfo))
     {
         const DWORD error = GetLastError();
-        const std::wstring message = L"アプリ本体を起動できませんでした。\\nエラーコード: " + std::to_wstring(error);
+        const std::wstring message = L"アプリ本体を起動できませんでした。\nエラーコード: " + std::to_wstring(error);
         MessageBoxW(nullptr, message.c_str(), L"Realtime Voice Chat Translator", MB_OK | MB_ICONERROR);
         return 1;
     }
