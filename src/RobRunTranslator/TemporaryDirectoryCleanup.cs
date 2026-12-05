@@ -5,6 +5,82 @@ namespace RobRunTranslator;
 
 internal static class TemporaryDirectoryCleanup
 {
+    public static void CleanupStaleOwnedTempDirectories()
+    {
+        Process[] appProcesses = [];
+        Process[] updaterProcesses = [];
+        try
+        {
+            appProcesses = Process.GetProcessesByName("RealtimeVoiceChatTranslator");
+            updaterProcesses = Process.GetProcessesByName("RealtimeVoiceChatUpdater");
+
+            // Do not touch shared TEMP directories while another app instance or
+            // updater may still be using them.
+            if (appProcesses.Length > 1)
+                return;
+
+            var temp = Path.GetFullPath(Path.GetTempPath());
+            var appTempRoot = Path.Combine(temp, "RealtimeVoiceChatTranslator");
+            if (updaterProcesses.Length == 0)
+                DeleteGuidDirectories(appTempRoot);
+
+            var extractionRoot = Path.Combine(temp, ".net", "RealtimeVoiceChatTranslator");
+            DeleteOldExtractionDirectories(extractionRoot, AppContext.BaseDirectory);
+        }
+        catch
+        {
+            // Stale-file cleanup is best-effort.
+        }
+        finally
+        {
+            foreach (var process in appProcesses) process.Dispose();
+            foreach (var process in updaterProcesses) process.Dispose();
+        }
+    }
+
+    private static void DeleteGuidDirectories(string root)
+    {
+        if (!Directory.Exists(root))
+            return;
+
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out _))
+                continue;
+            try { Directory.Delete(directory, recursive: true); }
+            catch { }
+        }
+
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(root).Any())
+                Directory.Delete(root);
+        }
+        catch { }
+    }
+
+    private static void DeleteOldExtractionDirectories(string root, string currentDirectory)
+    {
+        if (!Directory.Exists(root))
+            return;
+
+        var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentDirectory));
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), current, StringComparison.OrdinalIgnoreCase))
+                continue;
+            try { Directory.Delete(directory, recursive: true); }
+            catch { }
+        }
+
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(root).Any())
+                Directory.Delete(root);
+        }
+        catch { }
+    }
+
     public static void ScheduleCurrentBundleExtractionCleanup()
     {
         try
