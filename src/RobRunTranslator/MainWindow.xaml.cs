@@ -47,7 +47,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        TemporaryDirectoryCleanup.CleanupStaleOwnedTempDirectories();
         var version = typeof(MainWindow).Assembly.GetName().Version;
         VersionText.Text = $"v{version?.ToString(3) ?? "unknown"}";
         UpdateWashingtonTime();
@@ -422,9 +421,6 @@ public partial class MainWindow : Window
         catch { /* Continue shutting down even if an audio device fails during teardown. */ }
         finally
         {
-            // The single-file host extracts native/runtime files under TEMP\\.net.
-            // Remove only this process's private extraction directory after the process exits.
-            TemporaryDirectoryCleanup.ScheduleCurrentBundleExtractionCleanup();
             _allowClose = true;
             Application.Current.Shutdown();
         }
