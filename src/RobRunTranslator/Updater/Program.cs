@@ -53,6 +53,7 @@ internal static class Program
         Directory.CreateDirectory(backupDirectory);
 
         var updateStarted = false;
+        var preserveRecoveryFiles = false;
         try
         {
             ExtractSafely(packagePath, extractedDirectory);
@@ -84,14 +85,15 @@ internal static class Program
                 }
                 catch (Exception rollbackException)
                 {
-                    throw new AggregateException("更新と復旧の両方に失敗しました。", rollbackException);
+                    preserveRecoveryFiles = true;
+                    throw new AggregateException($"更新と復旧の両方に失敗しました。バックアップは {backupDirectory} に残しています。", rollbackException);
                 }
             }
             throw;
         }
         finally
         {
-            try { Directory.Delete(workRoot, recursive: true); } catch { }
+            if (!preserveRecoveryFiles)\n            {\n                try { Directory.Delete(workRoot, recursive: true); } catch { }\n            }
         }
     }
 
