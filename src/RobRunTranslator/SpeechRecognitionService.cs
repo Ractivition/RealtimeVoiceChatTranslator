@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using NAudio.Wave;
 using Whisper.net;
@@ -168,8 +169,17 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(text))
             return true;
 
-        var normalized = text.Trim().Trim('[', ']', ' ', '\t', '.', '!', '?', '-', '_');
-        return normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
+        // Whisper may emit non-verbal sound labels such as [Music] or [Applause].
+        // Remove these annotations even when they appear beside actual spoken words.
+        var withoutAnnotations = Regex.Replace(
+            text,
+            @"\s*[\[(](?:music|applause|laughter|laughing|chuckling|sighs?|coughing|snoring|screaming|crying| sobbing|gasps?|breathing|silence|noise|sound effects?|door creaks?|gunshots?|inaudible|unintelligible|foreign language|blank audio)[^\])]*[\])]\s*",
+            " ",
+            RegexOptions.IgnoreCase);
+
+        var normalized = withoutAnnotations.Trim().Trim('[', ']', ' ', '\t', '.', '!', '?', '-', '_');
+        return normalized.Length == 0
+               || normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
                || normalized.Equals("SILENCE", StringComparison.OrdinalIgnoreCase)
                || normalized.Equals("NO SPEECH", StringComparison.OrdinalIgnoreCase);
     }
