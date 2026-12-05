@@ -31,6 +31,13 @@ jobs:
       - name: Publish self-contained Windows x64 app
         run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Publish self-contained updater
+        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -o updater-publish
+
+      - name: Include updater in app package
+        shell: pwsh
+        run: Copy-Item updater-publish/* publish/ -Recurse -Force
+
       - name: Download local Vulkan translation runtime
         shell: pwsh
         run: |
