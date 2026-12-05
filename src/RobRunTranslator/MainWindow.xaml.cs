@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetName().Version;
+        VersionText.Text = $"v{version?.ToString(3) ?? "unknown"}";
         _overlaySettings = LoadOverlaySettings();
         OpacitySlider.Value = _overlaySettings.OpacityPercent;
         _settingsReady = true;
@@ -211,7 +213,6 @@ public partial class MainWindow : Window
             return;
 
         var sequence = Interlocked.Increment(ref _subtitleSequence);
-        PerformanceLog.Write("OriginalUiUpdated", $"sequence={sequence};characters={text.Length}");
         const string initialTranslation = "翻訳中…";
         // Show the recognized English immediately on the UI thread.
         // Do not wait for model initialization or Japanese translation.
@@ -242,7 +243,6 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(() =>
             {
                 if (_isClosing) return;
-                PerformanceLog.Write("JapaneseUiUpdated", $"sequence={sequence};characters={japanese.Length}");
                 _overlay?.SetTranslation(sequence, japanese);
                 if (sequence == Interlocked.Read(ref _subtitleSequence))
                     TranslationText.Text = japanese;
@@ -304,7 +304,6 @@ public partial class MainWindow : Window
         {
             await _speech.DisposeAsync();
             await _translation.DisposeAsync();
-            await PerformanceLog.FlushAsync();
             _overlay?.Close();
             _overlay = null;
         }
