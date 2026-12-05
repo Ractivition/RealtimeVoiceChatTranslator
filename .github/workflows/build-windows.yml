@@ -26,6 +26,19 @@ jobs:
       - name: Publish self-contained Windows x64 app
         run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Download local Vulkan translation runtime
+        shell: pwsh
+        run: |
+          $url = "https://github.com/ggml-org/llama.cpp/releases/download/b12921/llama-b12921-bin-win-vulkan-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile llama-vulkan.zip
+          New-Item -ItemType Directory -Force -Path publish/llama | Out-Null
+          Expand-Archive -Path llama-vulkan.zip -DestinationPath publish/llama -Force
+          $server = Get-ChildItem publish/llama -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (-not $server) {
+            throw "llama-server.exe was not found in the Vulkan runtime archive."
+          }
+          Write-Host "Translation runtime: $($server.FullName)"
+
       - name: Verify Whisper native runtimes
         shell: pwsh
         run: |
