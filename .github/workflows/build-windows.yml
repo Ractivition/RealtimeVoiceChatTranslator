@@ -29,10 +29,10 @@ jobs:
         run: ./build/create-icon.ps1
 
       - name: Publish self-contained Windows x64 app
-        run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -o publish
+        run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o publish
 
       - name: Publish self-contained updater
-        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -o updater-publish
+        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o updater-publish
 
       - name: Include updater in app package
         shell: pwsh
@@ -63,6 +63,13 @@ jobs:
           if (-not $nativeFiles) {
             throw "Whisper native runtime DLLs were not found in the publish output."
           }
+
+      - name: Remove debug symbols and verify package
+        shell: pwsh
+        run: |
+          Get-ChildItem publish -Recurse -File -Filter *.pdb | Remove-Item -Force
+          $pdbFiles = Get-ChildItem publish -Recurse -File -Filter *.pdb
+          if ($pdbFiles) { throw ".pdb files must not be included in the distribution." }
 
       - name: Package app
         shell: pwsh
