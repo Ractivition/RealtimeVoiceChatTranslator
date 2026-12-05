@@ -9,12 +9,15 @@ public partial class MainWindow : Window
 {
     private OverlayWindow? _overlay;
     private readonly AudioCaptureController _capture = new();
+    private readonly SpeechRecognitionService _speech = new();
     private bool _isClosing;
     private bool _allowClose;
 
     public MainWindow()
     {
         InitializeComponent();
+        _capture.AudioSegmentAvailable += samples => _speech.Enqueue(samples);
+        _speech.TextRecognized += OnTextRecognized;
         RefreshProcesses();
     }
 
@@ -28,14 +31,8 @@ public partial class MainWindow : Window
         var processes = Process.GetProcesses()
             .Select(p =>
             {
-                try
-                {
-                    return new ProcessOption(p.Id, p.ProcessName, p.MainWindowTitle);
-                }
-                catch
-                {
-                    return null;
-                }
+                try { return new ProcessOption(p.Id, p.ProcessName, p.MainWindowTitle); }
+                catch { return null; }
             })
             .Where(p => p is not null && (!string.IsNullOrWhiteSpace(p.Title)
                                           || p.Name.Contains("rob", StringComparison.OrdinalIgnoreCase)))
@@ -74,14 +71,16 @@ public partial class MainWindow : Window
             CaptureButton.IsEnabled = false;
             ProcessCombo.IsEnabled = false;
             RefreshButton.IsEnabled = false;
-            StatusText.Text = $"{selected.Name} (PID {selected.Id}) の音声取得を開始しています…";
+
+            await _speech.InitializeAsync(message => StatusText.Text = message);
+            StatusText.Text = $"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…";
             await _capture.StartAsync(selected.Id, OnAudioPacket);
-            CaptureButton.Content = "音声取得停止";
-            StatusText.Text = $"取得対象: {selected.Name} (PID {selected.Id})。別のPIDを試す場合は、いったん取得を停止してください。";
+            CaptureButton.Content = "音声認識停止";
+            StatusText.Text = $"取得対象: {selected.Name} (PID {selected.Id})。英語VCを待っています。";
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"音声取得を開始できませんでした: {ex.Message}";
+            StatusText.Text = $"音声認識を開始できませんでした: {ex.Message}";
             await _capture.StopAsync();
             ProcessCombo.IsEnabled = true;
             RefreshButton.IsEnabled = true;
@@ -101,14 +100,26 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
+    private void OnTextRecognized(string text)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isClosing)
+                return;
+
+            RecognizedText.Text = text;
+            _overlay?.SetSubtitle(text);
+        }, DispatcherPriority.Background);
+    }
+
     private async Task StopCaptureAsync()
     {
         CaptureButton.IsEnabled = false;
         try
         {
             await _capture.StopAsync();
-            CaptureButton.Content = "音声取得開始";
-            StatusText.Text = "音声取得を停止しました。別のPIDを選択できます。";
+            CaptureButton.Content = "音声認識開始";
+            StatusText.Text = "音声認識を停止しました。別のPIDを選択できます。";
             PacketText.Text = "音声データ: 停止中";
         }
         finally
@@ -125,6 +136,8 @@ public partial class MainWindow : Window
         {
             _overlay = new OverlayWindow();
             _overlay.Show();
+            if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
+                _overlay.SetSubtitle(RecognizedText.Text);
             return;
         }
         _overlay.Hide();
@@ -138,6 +151,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            await _speech.DisposeAsync();
             _overlay?.Close();
             _overlay = null;
         }
@@ -157,14 +171,8 @@ public partial class MainWindow : Window
 
         _isClosing = true;
         IsEnabled = false;
-        try
-        {
-            await CleanupAsync();
-        }
-        catch
-        {
-            // Continue shutting down even if an audio device fails during teardown.
-        }
+        try { await CleanupAsync(); }
+        catch { /* Continue shutting down even if an audio device fails during teardown. */ }
         finally
         {
             _allowClose = true;

@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
+    <PackageReference Include="Whisper.net.AllRuntimes" Version="1.9.1" />
   </ItemGroup>
 </Project>

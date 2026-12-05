@@ -13,4 +13,9 @@ public partial class OverlayWindow : Window
             Top = Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight - 90);
         };
     }
+
+    public void SetSubtitle(string text)
+    {
+        SubtitleText.Text = text;
+    }
 }

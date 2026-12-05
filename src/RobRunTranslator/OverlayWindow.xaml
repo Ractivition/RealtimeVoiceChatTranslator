@@ -12,9 +12,9 @@
     <Border Background="#D9000000" CornerRadius="10" Padding="22,12"
             BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1100">
         <StackPanel>
-            <TextBlock Text="日本語字幕プレビュー" Foreground="#80C7FF"
+            <TextBlock Text="英語音声認識" Foreground="#80C7FF"
                        FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <TextBlock Text="ここにゲーム内VCの翻訳字幕が表示されます。"
+            <TextBlock x:Name="SubtitleText" Text="ここに認識した英語字幕が表示されます。"
                        Foreground="White" FontSize="23" TextWrapping="Wrap"/>
         </StackPanel>
     </Border>
