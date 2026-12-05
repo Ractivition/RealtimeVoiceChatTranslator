@@ -13,6 +13,12 @@ public sealed class TranslationService : IAsyncDisposable
     private const string ModelUrl = "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf?download=true";
     private const string ServerUrl = "http://127.0.0.1:5117";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
+    // Read Hugging Face file metadata before following its CDN redirect. The final CDN
+    // response does not necessarily retain X-Linked-Etag from the Hub response.
+    private static readonly HttpClient MetadataHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromMinutes(2)
+    };
     private Process? _server;
     private readonly SemaphoreSlim _translationLock = new(1, 1);
     private bool _initialized;
@@ -55,15 +61,25 @@ public sealed class TranslationService : IAsyncDisposable
             var temporaryHashPath = hashPath + ".download";
             try
             {
+                // Fetch metadata with redirects disabled so Hugging Face's X-Linked-Etag
+                // is read from the Hub response, before the file is redirected to its CDN.
+                using var metadataRequest = new HttpRequestMessage(HttpMethod.Head, ModelUrl);
+                metadataRequest.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+                using var metadataResponse = await MetadataHttp.SendAsync(
+                    metadataRequest, HttpCompletionOption.ResponseHeadersRead);
+                if (!metadataResponse.IsSuccessStatusCode
+                    && ((int)metadataResponse.StatusCode < 300 || (int)metadataResponse.StatusCode >= 400))
+                    throw new HttpRequestException(
+                        $"モデル情報を取得できませんでした (HTTP {(int)metadataResponse.StatusCode})。");
+
+                var expectedRemoteHash = GetRemoteSha256(metadataResponse);
+                if (!IsSha256(expectedRemoteHash))
+                    throw new InvalidDataException(
+                        "配布元から有効なSHA-256情報を取得できませんでした。ネットワークや配布元の応答を確認してください。");
+
+                // Download normally; HttpClient follows the signed CDN redirect.
                 using var response = await Http.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
-
-                // Hugging Face exposes the LFS SHA-256 as X-Linked-Etag.
-                if (!response.Headers.TryGetValues("X-Linked-Etag", out var etagValues))
-                    throw new InvalidDataException("配布元からモデルのSHA-256情報を取得できませんでした。");
-                var expectedRemoteHash = etagValues.FirstOrDefault()?.Trim().Trim('"');
-                if (!IsSha256(expectedRemoteHash))
-                    throw new InvalidDataException("配布元のSHA-256情報が不正です。");
 
                 var totalBytes = response.Content.Headers.ContentLength;
                 using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -185,6 +201,29 @@ public sealed class TranslationService : IAsyncDisposable
     {
         await using var stream = File.OpenRead(path);
         return await SHA256.HashDataAsync(stream);
+    }
+
+    private static string? GetRemoteSha256(HttpResponseMessage response)
+    {
+        // X-Linked-Etag is the preferred Hugging Face LFS/Xet content hash.
+        // Some compatible endpoints expose the same 64-hex digest as ETag instead.
+        var candidates = new List<string>();
+        if (response.Headers.TryGetValues("X-Linked-Etag", out var linkedValues))
+            candidates.AddRange(linkedValues);
+        if (response.Headers.ETag?.Tag is { } etag)
+            candidates.Add(etag);
+        if (response.Content.Headers.ETag?.Tag is { } contentEtag)
+            candidates.Add(contentEtag);
+
+        foreach (var candidate in candidates)
+        {
+            var value = candidate.Trim().Trim('"');
+            if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                value = value[7..];
+            if (IsSha256(value))
+                return value;
+        }
+        return null;
     }
 
     private static bool IsSha256(string? value) =>
