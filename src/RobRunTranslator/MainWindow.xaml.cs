@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         var version = typeof(MainWindow).Assembly.GetName().Version;
-        VersionText.Text = $"v{version?.ToString(3) ?? "unknown"}";
+        VersionText.Text = $"v{version?.ToString(3) ?? "unknown"} (PLaMo実験版)";
         _overlaySettings = LoadOverlaySettings();
         OpacitySlider.Value = _overlaySettings.OpacityPercent;
         _settingsReady = true;
@@ -40,6 +40,10 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+#if PLAMO_EXPERIMENTAL
+        // Experimental builds must not auto-update to the public stable release.
+        await Task.CompletedTask;
+#else
         try
         {
             var updater = new UpdateService();
@@ -62,7 +66,7 @@ public partial class MainWindow : Window
             StatusText.Text = "更新を適用しています。アプリを終了します…";
             Close();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             if (!_isClosing)
             {
@@ -70,6 +74,7 @@ public partial class MainWindow : Window
                 StatusText.Text = "アップデートを確認できませんでした。現在のバージョンで起動を続けます。";
             }
         }
+#endif
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e) => Close();
