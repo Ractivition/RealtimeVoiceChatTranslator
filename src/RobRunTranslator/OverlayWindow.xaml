@@ -7,7 +7,7 @@
     <Border Background="#D9000000" CornerRadius="10" Padding="22,12"
             BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1100">
         <StackPanel>
-            <TextBlock Text="ENGLISH" Foreground="#80C7FF" FontSize="12"
+            <TextBlock Text="原文" Foreground="#80C7FF" FontSize="12"
                        FontWeight="SemiBold" Margin="0,0,0,3"/>
             <TextBlock x:Name="EnglishSubtitleText" Text="Waiting for voice chat..."
                        Foreground="White" FontSize="23" TextWrapping="Wrap"/>
