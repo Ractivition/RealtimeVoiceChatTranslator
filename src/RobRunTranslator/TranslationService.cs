@@ -20,8 +20,10 @@ public sealed class TranslationService : IAsyncDisposable
     {
         if (_initialized) return;
 
-        // Keep downloaded models beside the portable EXE.
-        var modelDirectory = Path.Combine(AppContext.BaseDirectory, "app", "Models");
+        // Resolve the install directory from the actual running EXE first. This is more robust
+        // than relying only on AppContext.BaseDirectory in single-file deployments.
+        var installDirectory = ResolveInstallDirectory();
+        var modelDirectory = Path.Combine(installDirectory, "app", "Models");
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
@@ -72,12 +74,19 @@ public sealed class TranslationService : IAsyncDisposable
             }
         }
 
-        var runtimeDirectory = Path.Combine(AppContext.BaseDirectory, "app", "llama");
-        var serverPath = Directory.Exists(runtimeDirectory)
-            ? Directory.GetFiles(runtimeDirectory, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault()
-            : null;
+        var runtimeDirectories = new[]
+        {
+            Path.Combine(installDirectory, "app", "llama"),
+            Path.Combine(AppContext.BaseDirectory, "app", "llama"),
+            Path.Combine(Environment.CurrentDirectory, "app", "llama")
+        }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var serverPath = runtimeDirectories
+            .Where(Directory.Exists)
+            .SelectMany(path => Directory.GetFiles(path, "llama-server.exe", SearchOption.AllDirectories))
+            .FirstOrDefault();
         if (serverPath is null)
-            throw new FileNotFoundException("翻訳エンジン llama-server.exe が見つかりません。アプリを再ダウンロードしてください。");
+            throw new FileNotFoundException(
+                $"翻訳エンジン llama-server.exe が見つかりません。実行ファイルの場所: {Environment.ProcessPath ?? "(不明)"} / 検索先: {string.Join("; ", runtimeDirectories)}");
 
         status?.Invoke("ローカル翻訳エンジンを起動しています…");
         var startInfo = new ProcessStartInfo
@@ -129,6 +138,14 @@ public sealed class TranslationService : IAsyncDisposable
             await Task.Delay(1000, timeout.Token);
         }
         throw new TimeoutException("翻訳エンジンの起動がタイムアウトしました。");
+    }
+
+    private static string ResolveInstallDirectory()
+    {
+        var executableDirectory = Path.GetDirectoryName(Environment.ProcessPath);
+        if (!string.IsNullOrWhiteSpace(executableDirectory))
+            return executableDirectory;
+        return AppContext.BaseDirectory;
     }
 
     private static void AddArg(ProcessStartInfo info, string name, string value)
