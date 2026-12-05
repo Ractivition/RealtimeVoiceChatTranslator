@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -15,10 +17,17 @@ public partial class MainWindow : Window
     private long _subtitleSequence;
     private bool _isClosing;
     private bool _allowClose;
+    private bool _settingsReady;
+    private OverlaySettings _overlaySettings = new();
 
     public MainWindow()
     {
         InitializeComponent();
+        _overlaySettings = LoadOverlaySettings();
+        OpacitySlider.Value = _overlaySettings.OpacityPercent;
+        WidthSlider.Value = _overlaySettings.Width;
+        _settingsReady = true;
+        UpdateOverlaySettingLabels();
         _capture.AudioSegmentAvailable += samples => _speech.Enqueue(samples);
         _speech.TextRecognized += OnTextRecognized;
         _speech.RecognitionError += message => Dispatcher.BeginInvoke(() =>
@@ -29,6 +38,46 @@ public partial class MainWindow : Window
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void OverlaySetting_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_settingsReady) return;
+
+        _overlaySettings.OpacityPercent = (int)Math.Round(OpacitySlider.Value);
+        _overlaySettings.Width = (int)Math.Round(WidthSlider.Value);
+        UpdateOverlaySettingLabels();
+        _overlay?.SetOpacity(_overlaySettings.OpacityPercent);
+        _overlay?.SetOverlayWidth(_overlaySettings.Width);
+    }
+
+    private void UpdateOverlaySettingLabels()
+    {
+        OpacityValueText.Text = $"{_overlaySettings.OpacityPercent}%";
+        WidthValueText.Text = $"{_overlaySettings.Width}px";
+    }
+
+    private static OverlaySettings LoadOverlaySettings()
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "overlay-settings.json");
+            if (File.Exists(path))
+                return JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(path)) ?? new OverlaySettings();
+        }
+        catch { /* Use defaults if settings are missing or invalid. */ }
+
+        return new OverlaySettings();
+    }
+
+    private void SaveOverlaySettings()
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "overlay-settings.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(_overlaySettings, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* Settings are optional; keep shutting down if the folder is read-only. */ }
+    }
     private void RefreshProcesses_Click(object sender, RoutedEventArgs e) => RefreshProcesses();
 
     private void RefreshProcesses()
@@ -205,7 +254,7 @@ public partial class MainWindow : Window
     {
         if (_overlay is null || !_overlay.IsVisible)
         {
-            _overlay = new OverlayWindow();
+            _overlay = new OverlayWindow(_overlaySettings.OpacityPercent, _overlaySettings.Width);
             _overlay.Show();
             if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
                 _overlay.AddSubtitle(Interlocked.Read(ref _subtitleSequence), RecognizedText.Text);
@@ -233,6 +282,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_isClosing) return;
         _isClosing = true;
+        SaveOverlaySettings();
         IsEnabled = false;
         try { await CleanupAsync(); }
         catch { /* Continue shutting down even if an audio device fails during teardown. */ }
@@ -249,4 +299,10 @@ public sealed record ProcessOption(int Id, string Name, string Title)
     public string DisplayName => string.IsNullOrWhiteSpace(Title)
         ? $"{Name} (PID {Id})"
         : $"{Title} — {Name} (PID {Id})";
+}
+
+public sealed class OverlaySettings
+{
+    public int OpacityPercent { get; set; } = 60;
+    public int Width { get; set; } = 1350;
 }
