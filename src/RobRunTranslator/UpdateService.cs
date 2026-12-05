@@ -166,8 +166,28 @@ public sealed class UpdateService
         }
         catch (Exception ex)
         {
-            try { Directory.Delete(workDirectory, recursive: true); } catch { }
+            DeleteOwnedTempDirectory(workDirectory);
             throw;
+        }
+    }
+
+    private static void DeleteOwnedTempDirectory(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+
+            // Remove the shared parent only when it is empty. This is safe if
+            // another updater instance is using a different child directory.
+            var parent = Directory.GetParent(directory)?.FullName;
+            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent)
+                && !Directory.EnumerateFileSystemEntries(parent).Any())
+                Directory.Delete(parent);
+        }
+        catch
+        {
+            // Best-effort cleanup must not hide the original update error.
         }
     }
 }
