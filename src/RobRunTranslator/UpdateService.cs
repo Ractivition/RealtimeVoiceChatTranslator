@@ -66,7 +66,7 @@ public sealed class UpdateService
         int currentProcessId,
         CancellationToken cancellationToken = default)
     {
-        var updaterSource = Path.Combine(applicationDirectory, "RealtimeVoiceChatUpdater.exe");
+        var updaterSource = Path.Combine(applicationDirectory, "app", "RealtimeVoiceChatUpdater.exe");
         if (!File.Exists(updaterSource))
             throw new FileNotFoundException("更新プログラムが見つかりません。", updaterSource);
 
