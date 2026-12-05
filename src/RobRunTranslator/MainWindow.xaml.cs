@@ -123,8 +123,12 @@ public partial class MainWindow : Window
 
     private void OnTextRecognized(string text, bool isEnglish)
     {
+        // Ignore non-English events entirely: no original subtitle and no status text.
+        if (!isEnglish)
+            return;
+
         var sequence = Interlocked.Increment(ref _subtitleSequence);
-        var initialTranslation = isEnglish ? "翻訳中…" : "英語以外のため翻訳しません";
+        const string initialTranslation = "翻訳中…";
         Dispatcher.BeginInvoke(() =>
         {
             if (_isClosing) return;
@@ -133,9 +137,7 @@ public partial class MainWindow : Window
             _overlay?.SetSubtitle(text, initialTranslation);
         }, DispatcherPriority.Background);
 
-        // Keep the recognized original text visible, but translate English only.
-        if (isEnglish)
-            _ = TranslateAndDisplayAsync(text, sequence);
+        _ = TranslateAndDisplayAsync(text, sequence);
     }
 
     private async Task TranslateAndDisplayAsync(string english, long sequence)
