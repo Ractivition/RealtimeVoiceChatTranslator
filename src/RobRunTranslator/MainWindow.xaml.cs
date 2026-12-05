@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private bool _isClosing;
     private bool _allowClose;
     private bool _settingsReady;
+    private readonly DispatcherTimer _washingtonClockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private OverlaySettings _overlaySettings = new();
 
     public MainWindow()
@@ -26,6 +27,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         var version = typeof(MainWindow).Assembly.GetName().Version;
         VersionText.Text = $"v{version?.ToString(3) ?? "unknown"}";
+        UpdateWashingtonTime();
+        _washingtonClockTimer.Tick += (_, _) => UpdateWashingtonTime();
+        _washingtonClockTimer.Start();
         _overlaySettings = LoadOverlaySettings();
         OpacitySlider.Value = _overlaySettings.OpacityPercent;
         _settingsReady = true;
@@ -37,6 +41,13 @@ public partial class MainWindow : Window
             if (!_isClosing) SetStatus($"音声認識エラー: {message}", isError: true);
         }, DispatcherPriority.Background);
         RefreshProcesses();
+    }
+
+    private void UpdateWashingtonTime()
+    {
+        var washingtonZone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        WashingtonTimeText.Text = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, washingtonZone)
+            .ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -354,6 +365,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_isClosing) return;
         _isClosing = true;
+        _washingtonClockTimer.Stop();
         SaveOverlaySettings();
         IsEnabled = false;
         try { await CleanupAsync(); }
