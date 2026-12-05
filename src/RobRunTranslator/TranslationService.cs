@@ -212,8 +212,6 @@ public sealed class TranslationService : IAsyncDisposable
             candidates.AddRange(linkedValues);
         if (response.Headers.ETag?.Tag is { } etag)
             candidates.Add(etag);
-        if (response.Content.Headers.ETag?.Tag is { } contentEtag)
-            candidates.Add(contentEtag);
 
         foreach (var candidate in candidates)
         {
