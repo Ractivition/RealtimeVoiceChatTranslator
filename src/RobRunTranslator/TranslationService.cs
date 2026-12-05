@@ -34,7 +34,7 @@ public sealed class TranslationService : IAsyncDisposable
 
         // A simple size check is sufficient for the local model cache.
         // Re-download only when the file is missing or smaller than 500 MB.
-        const long minimumModelSize = 500L * 1024 * 1024;
+        const long minimumModelSize = 500_000_000L;
         var modelIsValid = File.Exists(modelPath)
             && new FileInfo(modelPath).Length >= minimumModelSize;
 
