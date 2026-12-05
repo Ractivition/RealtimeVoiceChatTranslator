@@ -134,22 +134,7 @@ public sealed class UpdateService
             throw;
         }
 
-        File.Copy(updaterSource, updaterPath, overwrite: true);
-        var start = new ProcessStartInfo
-        {
-            FileName = updaterPath,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = workDirectory
-        };
-        start.ArgumentList.Add("--apply");
-        start.ArgumentList.Add(Path.GetFullPath(applicationDirectory));
-        start.ArgumentList.Add(packagePath);
-        start.ArgumentList.Add(currentProcessId.ToString());
-        start.ArgumentList.Add(Path.Combine(applicationDirectory, "RealtimeVoiceChatTranslator.exe"));
-        var updaterProcess = Process.Start(start);
-        if (updaterProcess is null)
-            throw new InvalidOperationException("更新プログラムを起動できませんでした。");
+
     }
 }
 
