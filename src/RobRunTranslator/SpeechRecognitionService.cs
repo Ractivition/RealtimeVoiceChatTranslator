@@ -153,7 +153,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         // Remove these annotations even when they appear beside actual spoken words.
         var withoutAnnotations = Regex.Replace(
             text,
-            @"\s*[\[(](?:music|applause|cheering|laughter|laughs?|laughing|chuckles?|chuckling|chunkles?|chunkling|giggles?|snickers?|sighs?|coughs?|coughing|snoring|screams?|screaming|cries|crying|sobbing|gasps?|breathing|singing|instrumental|silence|noise|sound effects?|door creaks?|gunshots?|footsteps|wind|thunder|beeping|static|inaudible|unintelligible|foreign language|speaking in foreign language|speaking another language|speaking a foreign language|speaking foreign language|foreign speech|non[- ]english speech|blank audio|crosstalk|overlapping speech)[^\])]*[\])]\s*",
+            @"\s*[\[(](?=[^\])]*(?:\bmusic\b|\bapplause\b|\bcheering\b|\blaughter\b|\blaughs?\b|\blaughing\b|\bchuckles?\b|\bchuckling\b|\bchunkles?\b|\bchunkling\b|\bgiggles?\b|\bsnickers?\b|\bsighs?\b|\bcoughs?\b|\bcoughing\b|\bsnoring\b|\bscreams?\b|\bscreaming\b|\bcries\b|\bcrying\b|\bsobbing\b|\bgasps?\b|\bbreathing\b|\bsinging\b|\binstrumental\b|\bsilence\b|\bnoise\b|\bsound effects?\b|\bdoor creaks?\b|\bgunshots?\b|\bfootsteps\b|\bwind\b|\bthunder\b|\bbeeping\b|\bstatic\b|\binaudible\b|\bunintelligible\b|\bforeign language\b|\bspeaking in foreign language\b|\bspeaking another language\b|\bspeaking a foreign language\b|\bspeaking foreign language\b|\bforeign speech\b|\bnon[- ]english speech\b|\bblank[_\s-]*audio\b|\bcrosstalk\b|\boverlapping speech\b))[^\])]*[\])]\s*",
             " ",
             RegexOptions.IgnoreCase);
 
