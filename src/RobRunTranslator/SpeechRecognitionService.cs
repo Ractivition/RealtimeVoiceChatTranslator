@@ -24,6 +24,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
     private bool _initialized;
 
     public event Action<string>? TextRecognized;
+    public event Action<string>? RecognitionError;
 
     public async Task InitializeAsync(Action<string>? status = null)
     {
@@ -108,9 +109,10 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                         TextRecognized?.Invoke(text);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // A single malformed or interrupted segment must not stop later recognition.
+                // Keep the worker alive, but surface the reason instead of silently hiding it.
+                RecognitionError?.Invoke(ex.Message);
             }
         }
     }
