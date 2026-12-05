@@ -34,10 +34,29 @@ internal static class Program
         }
         finally
         {
-            // The updater runs from a unique app-owned TEMP directory. It cannot
-            // delete its own executable while running, so a detached process does it
-            // immediately after this process exits.
+            // The single-file updater extracts runtime/native files into its own
+            // .NET TEMP directory. Delete that private extraction directory after exit.
             ScheduleDirectoryCleanup(Path.GetFullPath(AppContext.BaseDirectory));
+
+            // The downloaded ZIP and updater executable live beside the package path.
+            // They must remain until this process exits, then the entire private
+            // launcher directory can be removed.
+            if (args.Length == 5 && args[0] == "--apply")
+            {
+                try
+                {
+                    var packagePath = Path.GetFullPath(args[2]);
+                    var launcherDirectory = Path.GetDirectoryName(packagePath);
+                    var ownedRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator"));
+                    if (!string.IsNullOrEmpty(launcherDirectory)
+                        && string.Equals(Directory.GetParent(launcherDirectory)?.FullName, ownedRoot, StringComparison.OrdinalIgnoreCase))
+                        ScheduleDirectoryCleanup(launcherDirectory);
+                }
+                catch
+                {
+                    // Never let cleanup interfere with update completion or rollback.
+                }
+            }
         }
     }
 
