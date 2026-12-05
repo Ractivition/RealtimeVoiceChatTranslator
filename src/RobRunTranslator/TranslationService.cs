@@ -32,11 +32,34 @@ public sealed class TranslationService : IAsyncDisposable
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
-        // A simple size check is sufficient for the local model cache.
-        // Re-download only when the file is missing or smaller than 500 MB.
+        // Reuse a previously downloaded model wherever it is found inside the install folder.
+        // This also handles older installations that used a different model directory.
         const long minimumModelSize = 500_000_000L;
         var modelIsValid = File.Exists(modelPath)
             && new FileInfo(modelPath).Length >= minimumModelSize;
+
+        if (!modelIsValid)
+        {
+            try
+            {
+                var existingModel = Directory.EnumerateFiles(
+                        installDirectory, ModelFileName, SearchOption.AllDirectories)
+                    .FirstOrDefault(path =>
+                        !string.Equals(path, modelPath, StringComparison.OrdinalIgnoreCase)
+                        && new FileInfo(path).Length >= minimumModelSize);
+
+                if (existingModel is not null)
+                {
+                    File.Copy(existingModel, modelPath, overwrite: true);
+                    modelIsValid = true;
+                    status?.Invoke("既存の翻訳モデルを再利用しています…");
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ignore inaccessible folders and continue with the normal download fallback.
+            }
+        }
 
         if (!modelIsValid)
         {
