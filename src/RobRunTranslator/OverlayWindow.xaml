@@ -12,7 +12,7 @@
                     MouseLeftButtonDown="OverlayHeader_MouseLeftButtonDown"
                     Cursor="SizeAll">
                 <TextBlock Text="VOICE CHAT  ·  ドラッグして移動"
-                           Foreground="#C8D5E5" FontSize="10" FontWeight="SemiBold"/>
+                           Foreground="#C8D5E5" FontSize="9" FontWeight="SemiBold"/>
             </Border>
             <Grid>
                 <Grid.RowDefinitions>
@@ -25,12 +25,12 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="原文（英語）" Foreground="#80C7FF"
-                               FontSize="11" FontWeight="SemiBold"/>
+                               FontSize="10" FontWeight="SemiBold"/>
                     <TextBlock Grid.Column="1" Text="日本語訳" Foreground="#65D6A6"
                                FontSize="11" FontWeight="SemiBold"/>
                 </Grid>
                 <ScrollViewer x:Name="HistoryScroll" Grid.Row="1"
-                              Width="1500" Height="174"
+                              Width="1500" Height="150"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
                               CanContentScroll="True">
@@ -45,7 +45,7 @@
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding English}"
-                                                   Foreground="#F4F7FB" FontSize="17"
+                                                   Foreground="#F4F7FB" FontSize="15"
                                                    TextWrapping="Wrap" Margin="0,0,18,0"/>
                                         <TextBlock Grid.Column="1" Text="{Binding Japanese}"
                                                    Foreground="#DDF7EA" FontSize="17"
