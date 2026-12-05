@@ -59,7 +59,7 @@ jobs:
         run: |
           $appExe = "publish/App/RealtimeVoiceChatTranslator.exe"
           if (-not (Test-Path $appExe)) { throw "Managed application executable is missing from App/." }
-          $nativeFiles = Get-ChildItem publish/App -Recurse -File | Where-Object { $_.Name -match 'whisper.*\\.dll|ggml.*\\.dll|onnxruntime.*\\.dll' }
+          $nativeFiles = Get-ChildItem publish/App -Recurse -File | Where-Object { $_.Name -match 'whisper.*\.dll|ggml.*\.dll|onnxruntime.*\.dll' }
           $nativeFiles | ForEach-Object { Write-Host $_.FullName }
           if (-not $nativeFiles) { throw "Whisper/ggml native runtime DLLs were not found under App/." }
           $managedFiles = Get-ChildItem publish/App -File -Filter *.dll
