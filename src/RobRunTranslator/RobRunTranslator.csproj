@@ -14,6 +14,7 @@
     <RootNamespace>RobRunTranslator</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Updater/**/*.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
