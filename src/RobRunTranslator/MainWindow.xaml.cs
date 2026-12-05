@@ -121,17 +121,21 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
-    private void OnTextRecognized(string text)
+    private void OnTextRecognized(string text, bool isEnglish)
     {
         var sequence = Interlocked.Increment(ref _subtitleSequence);
+        var initialTranslation = isEnglish ? "翻訳中…" : "英語以外のため翻訳しません";
         Dispatcher.BeginInvoke(() =>
         {
             if (_isClosing) return;
             RecognizedText.Text = text;
-            TranslationText.Text = "翻訳中…";
-            _overlay?.SetSubtitle(text, "翻訳中…");
+            TranslationText.Text = initialTranslation;
+            _overlay?.SetSubtitle(text, initialTranslation);
         }, DispatcherPriority.Background);
-        _ = TranslateAndDisplayAsync(text, sequence);
+
+        // Keep the recognized original text visible, but translate English only.
+        if (isEnglish)
+            _ = TranslateAndDisplayAsync(text, sequence);
     }
 
     private async Task TranslateAndDisplayAsync(string english, long sequence)
