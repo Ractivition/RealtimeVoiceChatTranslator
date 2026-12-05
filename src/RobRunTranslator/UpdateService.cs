@@ -37,6 +37,12 @@ public sealed class UpdateService
         return client;
     }
 
+    private static string GetSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
     public async Task<UpdateRelease?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -66,11 +72,19 @@ public sealed class UpdateService
         {
             if (string.Equals(asset.GetProperty("name").GetString(), PackageName, StringComparison.OrdinalIgnoreCase))
             {
+                var packageDigest = asset.TryGetProperty("digest", out var digestElement)
+                    ? digestElement.GetString()
+                    : null;
+                if (string.IsNullOrWhiteSpace(packageDigest)
+                    || !packageDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("リリースに更新パッケージのSHA-256情報がありません。");
+
                 return new UpdateRelease(
                     tag,
                     latestVersion,
                     asset.GetProperty("browser_download_url").GetString()
-                        ?? throw new InvalidDataException("リリースのダウンロードURLがありません。"));
+                        ?? throw new InvalidDataException("リリースのダウンロードURLがありません。"),
+                    packageDigest["sha256:".Length..].ToUpperInvariant());
             }
         }
 
@@ -142,6 +156,12 @@ public sealed class UpdateService
                 await output.FlushAsync(cancellationToken);
             }
             Log($"Download completed. Package size={new FileInfo(packagePath).Length} bytes.");
+            var downloadedPackageHash = GetSha256(packagePath);
+            Log($"Downloaded package SHA256: {downloadedPackageHash}");
+            Log($"Expected release package SHA256: {release.PackageSha256}");
+            if (!string.Equals(downloadedPackageHash, release.PackageSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("ダウンロードした更新パッケージのSHA-256がGitHub Releasesの値と一致しません。");
+            Log("SUCCESS: Downloaded package SHA-256 matches the GitHub release asset digest.");
 
             status?.Invoke("更新プログラムを準備しています…");
             Log("Extracting updater executable from package...");
@@ -149,11 +169,25 @@ public sealed class UpdateService
             {
                 var updaterEntry = archive.GetEntry("app/RealtimeVoiceChatUpdater.exe")
                     ?? throw new InvalidDataException("更新パッケージに更新プログラムが含まれていません。");
-                await using var updaterInput = updaterEntry.Open();
-                await using var updaterOutput = new FileStream(updaterPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                await updaterInput.CopyToAsync(updaterOutput, cancellationToken);
+                await using (var updaterInput = updaterEntry.Open())
+                await using (var updaterOutput = new FileStream(updaterPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    await updaterInput.CopyToAsync(updaterOutput, cancellationToken);
+                }
+
+                // The whole ZIP has already been authenticated against the SHA-256
+                // digest published by GitHub Releases. Compare the extracted updater
+                // with the exact updater entry in that authenticated archive.
+                await using var archivedUpdater = updaterEntry.Open();
+                var expectedUpdaterHash = Convert.ToHexString(await SHA256.HashDataAsync(archivedUpdater, cancellationToken));
+                var extractedUpdaterHash = GetSha256(updaterPath);
+                Log($"Updater archive-entry SHA256: {expectedUpdaterHash}");
+                Log($"Extracted updater SHA256: {extractedUpdaterHash}");
+                if (!string.Equals(expectedUpdaterHash, extractedUpdaterHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("展開したUpdaterのSHA-256が更新パッケージ内のUpdaterと一致しません。");
+                Log("SUCCESS: Extracted updater SHA-256 matches the authenticated package entry.");
             }
-            Log($"Updater extracted. Size={new FileInfo(updaterPath).Length} bytes.");
+            Log($"Updater extracted and verified. Size={new FileInfo(updaterPath).Length} bytes.");
 
             status?.Invoke("更新プログラムを起動しています…");
             Log("Starting updater process...");
@@ -187,4 +221,4 @@ public sealed class UpdateService
     }
 }
 
-public sealed record UpdateRelease(string Tag, Version Version, string DownloadUrl);
+public sealed record UpdateRelease(string Tag, Version Version, string DownloadUrl, string PackageSha256);
