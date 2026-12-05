@@ -51,7 +51,7 @@
         <StackPanel Grid.Row="3">
             <TextBlock Text="原文" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
             <Border Background="#242A35" CornerRadius="8" Padding="12">
-                <TextBlock x:Name="RecognizedText" Text="音声認識した原文がここに表示されます。"
+                <TextBlock x:Name="RecognizedText" Text=""
                            Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="15"/>
             </Border>
             <TextBlock Text="日本語訳" Foreground="#65D6A6" FontWeight="SemiBold" Margin="0,10,0,5"/>
