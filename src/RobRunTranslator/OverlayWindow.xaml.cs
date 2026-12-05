@@ -83,6 +83,7 @@ public partial class OverlayWindow : Window
     {
         if (!IsInitialized) return;
         HistoryScroll.Width = Math.Clamp(ActualWidth - 18, 600, 1600);
+        HistoryScroll.Height = Math.Max(0, ActualHeight - 4);
     }
 
     private void OverlaySurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
