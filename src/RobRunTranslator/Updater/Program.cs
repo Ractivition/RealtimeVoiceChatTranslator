@@ -93,7 +93,6 @@ internal static class Program
                 throw new InvalidOperationException("更新後のアプリを起動できませんでした。");
 
             launchSucceeded = true;
-            ScheduleDirectoryCleanup(launcherWorkDirectory);
         }
         catch
         {
@@ -121,11 +120,9 @@ internal static class Program
                 try { Directory.Delete(workRoot, recursive: true); } catch { }
             }
 
-            if (!launchSucceeded)
-            {
-                // The caller's catch path also attempts cleanup; this is safe if it still exists.
-                try { Directory.Delete(launcherWorkDirectory, recursive: true); } catch { }
-            }
+            // This updater is itself running from launcherWorkDirectory, so a detached
+            // cleanup process removes it only after this process exits. Also clean up on failure.
+            ScheduleDirectoryCleanup(launcherWorkDirectory);
         }
     }
 
@@ -220,14 +217,21 @@ internal static class Program
         // The updater executable is running from this directory. A detached cmd process
         // removes it after this updater has exited and Windows releases the executable.
         var command = $"timeout /t 3 /nobreak >nul & rmdir /s /q \"{directory}\"";
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-            Arguments = "/c " + command,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
-        });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+                Arguments = "/c " + command,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+        }
+        catch
+        {
+            // Cleanup is best-effort and must never invalidate an otherwise successful update.
+        }
     }
 
     private static void ExtractSafely(string zipPath, string destination)
