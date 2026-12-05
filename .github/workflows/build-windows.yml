@@ -65,11 +65,14 @@ jobs:
           $managedFiles = Get-ChildItem publish/App -File -Filter *.dll
           if (-not $managedFiles) { throw "Managed dependency DLLs were not found beside the App executable." }
 
-      - name: Build native root launcher
+      - name: Build native root launcher with application icon
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path publish | Out-Null
-          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE /Fe:publish/RealtimeVoiceChatTranslator.exe build/launcher.cpp /link /SUBSYSTEM:WINDOWS Shell32.lib User32.lib
+          if (-not (Test-Path "src/RobRunTranslator/app.ico")) { throw "Application icon was not generated." }
+          rc /nologo /fo publish/launcher.res build/launcher.rc
+          if ($LASTEXITCODE -ne 0) { throw "Root launcher icon resource compilation failed." }
+          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE /Fe:publish/RealtimeVoiceChatTranslator.exe build/launcher.cpp /link /SUBSYSTEM:WINDOWS Shell32.lib User32.lib publish/launcher.res
           if ($LASTEXITCODE -ne 0) { throw "Native launcher compilation failed." }
           if (-not (Test-Path publish/RealtimeVoiceChatTranslator.exe)) { throw "Root launcher executable was not created." }
 
