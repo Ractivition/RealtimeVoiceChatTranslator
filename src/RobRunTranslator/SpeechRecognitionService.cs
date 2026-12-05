@@ -115,7 +115,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                     samples,
                     threshold: 0.35f,
                     min_speech_duration_ms: 250,
-                    min_silence_duration_ms: 450,
+                    min_silence_duration_ms: 300,
                     speech_pad_ms: 200);
 
                 var speechSamples = VadHelper.GetSpeechSamples(samples, speechRegions).ToArray();
