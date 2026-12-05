@@ -12,6 +12,22 @@ public sealed class UpdateService
     private const string LatestReleaseUrl = "https://api.github.com/repos/Ractivition/RealtimeVoiceChatTranslator/releases/latest";
     private const string PackageName = "RealtimeVoiceChatTranslator-win-x64.zip";
     private static readonly HttpClient Client = CreateClient();
+    private string? _updateLogPath;
+
+    private void Log(string message)
+    {
+        if (string.IsNullOrWhiteSpace(_updateLogPath))
+            return;
+        try
+        {
+            var directory = Path.GetDirectoryName(_updateLogPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            File.AppendAllText(_updateLogPath,
+                $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}] {message}{Environment.NewLine}");
+        }
+        catch { /* Logging must never interrupt the update. */ }
+    }
 
     private static HttpClient CreateClient()
     {
@@ -69,16 +85,32 @@ public sealed class UpdateService
         CancellationToken cancellationToken = default)
     {
         var appDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(applicationDirectory));
+        var logDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RealtimeVoiceChatTranslator", "Logs");
+        Directory.CreateDirectory(logDirectory);
+        _updateLogPath = Path.Combine(logDirectory, $"update-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log");
+        Log("=== Update started ===");
+        Log($"Current version: {Assembly.GetEntryAssembly()?.GetName().Version}");
+        Log($"Target release: {release.Tag} ({release.Version})");
+        Log($"Application directory: {appDirectory}");
+        Log($"Application executable: {Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe")}");
+        Log($"Updater process will wait for PID: {currentProcessId}");
+
         var workDirectory = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDirectory);
+        Log($"Temporary work directory: {workDirectory}");
+        Log($"Log file: {_updateLogPath}");
         var packagePath = Path.Combine(workDirectory, PackageName);
         var updaterPath = Path.Combine(workDirectory, "RealtimeVoiceChatUpdater.exe");
 
         try
         {
+            Log($"Downloading package from: {release.DownloadUrl}");
             using (var response = await Client.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 response.EnsureSuccessStatusCode();
+                Log($"Download response: HTTP {(int)response.StatusCode}; Content-Length={response.Content.Headers.ContentLength?.ToString() ?? "unknown"}");
                 var totalBytes = response.Content.Headers.ContentLength;
                 await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
                 await using var output = new FileStream(packagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -96,6 +128,7 @@ public sealed class UpdateService
                         if (percent >= lastPercent + 5)
                         {
                             lastPercent = percent;
+                            Log($"Download progress: {percent}% ({downloaded:N0} bytes)");
                             var downloadedMb = downloaded / 1024d / 1024d;
                             var totalMb = totalBytes.Value / 1024d / 1024d;
                             status?.Invoke($"アップデートをダウンロードしています… {downloadedMb:N0} / {totalMb:N0} MB ({percent}%)");
@@ -108,8 +141,10 @@ public sealed class UpdateService
                 }
                 await output.FlushAsync(cancellationToken);
             }
+            Log($"Download completed. Package size={new FileInfo(packagePath).Length} bytes.");
 
             status?.Invoke("更新プログラムを準備しています…");
+            Log("Extracting updater executable from package...");
             using (var archive = ZipFile.OpenRead(packagePath))
             {
                 var updaterEntry = archive.GetEntry("app/RealtimeVoiceChatUpdater.exe")
@@ -118,8 +153,10 @@ public sealed class UpdateService
                 await using var updaterOutput = new FileStream(updaterPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await updaterInput.CopyToAsync(updaterOutput, cancellationToken);
             }
+            Log($"Updater extracted. Size={new FileInfo(updaterPath).Length} bytes.");
 
             status?.Invoke("更新プログラムを起動しています…");
+            Log("Starting updater process...");
             var start = new ProcessStartInfo
             {
                 FileName = updaterPath,
@@ -131,13 +168,19 @@ public sealed class UpdateService
             start.ArgumentList.Add(packagePath);
             start.ArgumentList.Add(currentProcessId.ToString());
             start.ArgumentList.Add(Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe"));
+            start.Environment["RVT_UPDATE_LOG_PATH"] = _updateLogPath;
 
+            Log($"Updater executable: {updaterPath}");
+            Log($"Updater args: --apply | {appDirectory} | {packagePath} | {currentProcessId} | {Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe")}");
             var updaterProcess = Process.Start(start);
             if (updaterProcess is null)
                 throw new InvalidOperationException("更新プログラムを起動できませんでした。");
+            Log($"Updater started successfully. PID={updaterProcess.Id}");
+            Log("=== Main app handed off update operation ===");
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"UPDATE LAUNCH FAILED: {ex}");
             try { Directory.Delete(workDirectory, recursive: true); } catch { }
             throw;
         }
