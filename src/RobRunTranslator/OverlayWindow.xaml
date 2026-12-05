@@ -2,9 +2,13 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="False" Width="1368" Height="100" MinWidth="618" MinHeight="48"
+        MaxWidth="1618" MaxHeight="504"
         WindowStartupLocation="Manual" ResizeMode="NoResize"
-        PreviewMouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown">
+        PreviewMouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown"
+        PreviewMouseMove="OverlaySurface_MouseMove"
+        PreviewMouseLeftButtonUp="OverlaySurface_MouseLeftButtonUp"
+        SizeChanged="OverlayWindow_SizeChanged">
     <Border x:Name="OverlayBackground" Background="#99000000" CornerRadius="8" Padding="8,1"
             BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600">
         <ScrollViewer x:Name="HistoryScroll"
