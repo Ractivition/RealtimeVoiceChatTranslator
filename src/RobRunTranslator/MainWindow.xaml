@@ -49,7 +49,7 @@
                     <Button x:Name="CaptureButton" Content="音声認識開始" Width="128" Height="34"
                             Click="CaptureButton_Click" Background="#3478F6" Foreground="White"
                             BorderThickness="0" FontWeight="SemiBold" Padding="8,4"/>
-                    <Button Content="オーバーレイを表示" Width="100" Height="34" Margin="8,0,0,0"
+                    <Button Content="オーバーレイを表示" MinWidth="148" Height="34" Margin="8,0,0,0"
                             Click="OverlayButton_Click" Background="#343B49" Foreground="White"
                             BorderThickness="0" Padding="8,4"/>
                 </DockPanel>
