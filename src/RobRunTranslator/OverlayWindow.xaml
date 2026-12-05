@@ -4,59 +4,37 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual" ResizeMode="NoResize">
-    <Border Background="#D9000000" CornerRadius="10" Padding="14,8"
-            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600">
-        <DockPanel>
-            <Border DockPanel.Dock="Top" Background="#202A3A" CornerRadius="5"
-                    Padding="8,4" Margin="0,0,0,7"
-                    MouseLeftButtonDown="OverlayHeader_MouseLeftButtonDown"
-                    Cursor="SizeAll">
-                <TextBlock Text="VOICE CHAT  ·  ドラッグして移動"
-                           Foreground="#C8D5E5" FontSize="9" FontWeight="SemiBold"/>
-            </Border>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <Grid Grid.Row="0" Margin="3,0,3,5">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="原文（英語）" Foreground="#80C7FF"
-                               FontSize="10" FontWeight="SemiBold"/>
-                    <TextBlock Grid.Column="1" Text="日本語訳" Foreground="#65D6A6"
-                               FontSize="11" FontWeight="SemiBold"/>
-                </Grid>
-                <ScrollViewer x:Name="HistoryScroll" Grid.Row="1"
-                              Width="1500" Height="150"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              CanContentScroll="True">
-                    <ItemsControl ItemsSource="{Binding SubtitleLines, RelativeSource={RelativeSource AncestorType=Window}}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border BorderBrush="#334A6078" BorderThickness="0,1,0,0"
-                                        Padding="3,7">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding English}"
-                                                   Foreground="#F4F7FB" FontSize="15"
-                                                   TextWrapping="Wrap" Margin="0,0,18,0"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Japanese}"
-                                                   Foreground="#DDF7EA" FontSize="17"
-                                                   TextWrapping="Wrap" Margin="18,0,0,0"/>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-            </Grid>
-        </DockPanel>
+    <Border Background="#D9000000" CornerRadius="8" Padding="8,5"
+            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600"
+            MouseLeftButtonDown="OverlaySurface_MouseLeftButtonDown">
+        <ScrollViewer x:Name="HistoryScroll"
+                      Width="1500" Height="126"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      CanContentScroll="True">
+            <ItemsControl ItemsSource="{Binding SubtitleLines, RelativeSource={RelativeSource AncestorType=Window}}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="#334A6078" BorderThickness="0,1,0,0"
+                                Height="42" Padding="3,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding English}"
+                                           Foreground="#F4F7FB" FontSize="14"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Japanese}"
+                                           Foreground="#DDF7EA" FontSize="14"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="14,0,0,0"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
     </Border>
 </Window>
