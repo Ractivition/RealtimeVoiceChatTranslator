@@ -143,15 +143,13 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(text))
             return true;
 
-        // Whisper may emit non-verbal sound labels such as [Music] or [Applause].
-        // Remove these annotations even when they appear beside actual spoken words.
-        var withoutAnnotations = Regex.Replace(
-            text,
-            @"\s*[\[(](?=[^\])]*(?:\bmusic\b|\bapplause\b|\bcheering\b|\blaughter\b|\blaughs?\b|\blaughing\b|\bchuckles?\b|\bchuckling\b|\bchunkles?\b|\bchunkling\b|\bgiggles?\b|\bsnickers?\b|\bsighs?\b|\bcoughs?\b|\bcoughing\b|\bsnoring\b|\bscreams?\b|\bscreaming\b|\bcries\b|\bcrying\b|\bsobbing\b|\bgasps?\b|\bbreathing\b|\bsinging\b|\binstrumental\b|\bsilence\b|\bnoise\b|\bsound effects?\b|\bdoor creaks?\b|\bgunshots?\b|\bfootsteps\b|\bwind\b|\bthunder\b|\bbeeping\b|\bstatic\b|\binaudible\b|\bunintelligible\b|\bforeign language\b|\bspeaking in foreign language\b|\bspeaking another language\b|\bspeaking a foreign language\b|\bspeaking foreign language\b|\bforeign speech\b|\bnon[- ]english speech\b|\bblank[_\s-]*audio\b|\bcrosstalk\b|\boverlapping speech\b))[^\])]*[\])]\s*",
-            " ",
-            RegexOptions.IgnoreCase);
+        // Remove every annotation enclosed in square or round brackets,
+        // regardless of its contents (for example [Music], (laughing), or [any text]).
+        var withoutBracketedText = Regex.Replace(text, @"\\[[^\\]]*\\]|\\([^)]*\\)", " ");
+        var normalized = Regex.Replace(withoutBracketedText, @"\\s+", " ").Trim();
 
-        var normalized = withoutAnnotations.Trim().Trim('[', ']', ' ', '\t', '.', '!', '?', '-', '_');
+        // Ignore segments that contained only bracketed annotations or no speech.
+        normalized = normalized.Trim('[', ']', '(', ')', ' ', '\\t', '.', '!', '?', '-', '_');
         return normalized.Length == 0
                || normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
                || normalized.Equals("SILENCE", StringComparison.OrdinalIgnoreCase)
