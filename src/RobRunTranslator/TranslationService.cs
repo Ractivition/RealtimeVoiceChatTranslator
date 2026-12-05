@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace RobRunTranslator;
@@ -27,50 +28,90 @@ public sealed class TranslationService : IAsyncDisposable
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
-        if (!File.Exists(modelPath) || new FileInfo(modelPath).Length < 500_000_000)
+        var hashPath = modelPath + ".sha256";
+        var modelIsValid = false;
+
+        // Verify an existing model against the SHA-256 recorded after a trusted download.
+        if (File.Exists(modelPath) && File.Exists(hashPath))
+        {
+            try
+            {
+                var expectedHash = (await File.ReadAllTextAsync(hashPath)).Trim();
+                modelIsValid = IsSha256(expectedHash)
+                    && await HasGgufMagicAsync(modelPath)
+                    && string.Equals(
+                        Convert.ToHexString(await ComputeFileHashAsync(modelPath)),
+                        expectedHash,
+                        StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IOException) { modelIsValid = false; }
+            catch (UnauthorizedAccessException) { modelIsValid = false; }
+        }
+
+        if (!modelIsValid)
         {
             status?.Invoke("日本語翻訳モデルをダウンロードしています（初回のみ・約1.4GB）…");
             var temporaryPath = modelPath + ".download";
+            var temporaryHashPath = hashPath + ".download";
             try
             {
                 using var response = await Http.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
+
+                // Hugging Face exposes the LFS SHA-256 as X-Linked-Etag.
+                if (!response.Headers.TryGetValues("X-Linked-Etag", out var etagValues))
+                    throw new InvalidDataException("配布元からモデルのSHA-256情報を取得できませんでした。");
+                var expectedRemoteHash = etagValues.FirstOrDefault()?.Trim().Trim('"');
+                if (!IsSha256(expectedRemoteHash))
+                    throw new InvalidDataException("配布元のSHA-256情報が不正です。");
+
                 var totalBytes = response.Content.Headers.ContentLength;
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 await using (var input = await response.Content.ReadAsStreamAsync())
+                await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    // Close the output stream before moving the completed file.
-                    // FileShare.None prevents File.Move while this stream is still open on Windows.
-                    await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    var buffer = new byte[1024 * 1024];
+                    long downloaded = 0;
+                    int read;
+                    var lastPercent = -5;
+                    while ((read = await input.ReadAsync(buffer)) > 0)
                     {
-                        var buffer = new byte[1024 * 1024];
-                        long downloaded = 0;
-                        int read;
-                        var lastPercent = -5;
-                        while ((read = await input.ReadAsync(buffer)) > 0)
+                        await output.WriteAsync(buffer.AsMemory(0, read));
+                        hasher.AppendData(buffer, 0, read);
+                        downloaded += read;
+                        if (totalBytes is > 0)
                         {
-                            await output.WriteAsync(buffer.AsMemory(0, read));
-                            downloaded += read;
-                            if (totalBytes is > 0)
+                            var percent = (int)(downloaded * 100 / totalBytes.Value);
+                            if (percent >= lastPercent + 5)
                             {
-                                var percent = (int)(downloaded * 100 / totalBytes.Value);
-                                if (percent >= lastPercent + 5)
-                                {
-                                    lastPercent = percent;
-                                    status?.Invoke($"日本語翻訳モデルをダウンロードしています… {percent}%");
-                                }
+                                lastPercent = percent;
+                                status?.Invoke($"日本語翻訳モデルをダウンロードしています… {percent}%");
                             }
                         }
-                        await output.FlushAsync();
                     }
+                    await output.FlushAsync();
+
+                    if (totalBytes is > 0 && downloaded != totalBytes.Value)
+                        throw new InvalidDataException("翻訳モデルのダウンロードサイズが一致しません。");
+                    if (downloaded < 500_000_000)
+                        throw new InvalidDataException("翻訳モデルのダウンロードサイズが不正です。");
                 }
-                if (new FileInfo(temporaryPath).Length < 500_000_000)
-                    throw new InvalidDataException("翻訳モデルのダウンロードサイズが不正です。");
+
+                var actualHash = Convert.ToHexString(hasher.GetHashAndReset());
+                if (!string.Equals(actualHash, expectedRemoteHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("翻訳モデルのSHA-256が一致しません。ファイルが破損している可能性があります。");
+                if (!await HasGgufMagicAsync(temporaryPath))
+                    throw new InvalidDataException("ダウンロードしたファイルはGGUF形式ではありません。");
+
+                await File.WriteAllTextAsync(temporaryHashPath, actualHash);
                 status?.Invoke("ダウンロードした翻訳モデルを保存しています…");
                 File.Move(temporaryPath, modelPath, true);
+                File.Move(temporaryHashPath, hashPath, true);
             }
             finally
             {
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                if (File.Exists(temporaryHashPath)) File.Delete(temporaryHashPath);
             }
         }
 
@@ -138,6 +179,25 @@ public sealed class TranslationService : IAsyncDisposable
             await Task.Delay(1000, timeout.Token);
         }
         throw new TimeoutException("翻訳エンジンの起動がタイムアウトしました。");
+    }
+
+    private static async Task<byte[]> ComputeFileHashAsync(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        return await SHA256.HashDataAsync(stream);
+    }
+
+    private static bool IsSha256(string? value) =>
+        value is { Length: 64 } && value.All(Uri.IsHexDigit);
+
+    private static async Task<bool> HasGgufMagicAsync(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        if (stream.Length < 4) return false;
+        var magic = new byte[4];
+        var read = await stream.ReadAsync(magic);
+        return read == 4 && magic[0] == (byte)'G' && magic[1] == (byte)'G'
+            && magic[2] == (byte)'U' && magic[3] == (byte)'F';
     }
 
     private static string ResolveInstallDirectory()
