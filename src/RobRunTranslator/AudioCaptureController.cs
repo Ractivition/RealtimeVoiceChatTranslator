@@ -62,36 +62,19 @@ public sealed class AudioCaptureController
                 // WASAPI may mark a buffer as Silent. It still represents elapsed audio
                 // time, so convert it to zero samples instead of dropping it; otherwise
                 // silence never advances the segment-finalization counter.
-                float[]? silentSamples = null;
-                ReadOnlySpan<float> samples;
-                if ((flags & AudioClientBufferFlags.Silent) != 0)
-                {
-                    silentSamples = new float[buffer.Length / sizeof(float)];
-                    samples = silentSamples;
-                }
-                else
-                {
-                    // The requested capture format is 16 kHz, mono, IEEE float.
-                    samples = MemoryMarshal.Cast<byte, float>(buffer);
-                }
-
-                if (samples.IsEmpty)
-                    return;
-
+                var isSilent = (flags & AudioClientBufferFlags.Silent) != 0;
+                var sampleCount = buffer.Length / sizeof(float);
+                if (sampleCount == 0) return;
+                ReadOnlySpan<float> samples = isSilent ? ReadOnlySpan<float>.Empty : MemoryMarshal.Cast<byte, float>(buffer);
                 double sumSquares = 0;
                 var validSamples = 0;
                 foreach (var sample in samples)
                 {
-                    if (!float.IsFinite(sample))
-                        continue;
+                    if (!float.IsFinite(sample)) continue;
                     sumSquares += sample * sample;
                     validSamples++;
                 }
-
-                if (validSamples == 0)
-                    return;
-
-                var rms = Math.Sqrt(sumSquares / validSamples);
+                var rms = validSamples == 0 ? 0 : Math.Sqrt(sumSquares / validSamples);
                 if (rms >= AudibleRmsThreshold)
                 {
                     var count = Interlocked.Increment(ref _packetCount);
@@ -110,7 +93,7 @@ public sealed class AudioCaptureController
                     }
                     else if (_hasSpeech)
                     {
-                        _silenceSamples += samples.Length;
+                        _silenceSamples += sampleCount;
                         // Keep a short tail of silence to preserve the end of words.
                         if (_silenceSamples <= SampleRate / 4)
                             AppendFiniteSamples(samples);
