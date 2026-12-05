@@ -27,8 +27,8 @@ public sealed class TranslationService : IAsyncDisposable
 
         // Resolve the install directory from the actual running EXE first. This is more robust
         // than relying only on AppContext.BaseDirectory in single-file deployments.
-        var installDirectory = ResolveInstallDirectory();
-        var modelDirectory = Path.Combine(installDirectory, "app", "Models");
+        var installDirectory = InstallPaths.InstallDirectory;
+        var modelDirectory = Path.Combine(InstallPaths.ApplicationDirectory, "Models");
         Directory.CreateDirectory(modelDirectory);
         var modelPath = Path.Combine(modelDirectory, ModelFileName);
 
@@ -124,9 +124,8 @@ public sealed class TranslationService : IAsyncDisposable
 
         var runtimeDirectories = new[]
         {
-            Path.Combine(installDirectory, "app", "llama"),
-            Path.Combine(AppContext.BaseDirectory, "app", "llama"),
-            Path.Combine(Environment.CurrentDirectory, "app", "llama")
+            Path.Combine(InstallPaths.ApplicationDirectory, "llama"),
+            Path.Combine(installDirectory, "App", "llama")
         }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var serverPath = runtimeDirectories
             .Where(Directory.Exists)
@@ -189,13 +188,7 @@ public sealed class TranslationService : IAsyncDisposable
         throw new TimeoutException("翻訳エンジンの起動がタイムアウトしました。");
     }
 
-    private static string ResolveInstallDirectory()
-    {
-        var executableDirectory = Path.GetDirectoryName(Environment.ProcessPath);
-        if (!string.IsNullOrWhiteSpace(executableDirectory))
-            return executableDirectory;
-        return AppContext.BaseDirectory;
-    }
+    private static string ResolveInstallDirectory() => InstallPaths.InstallDirectory;
 
     private static void AddArg(ProcessStartInfo info, string name, string value)
     {
