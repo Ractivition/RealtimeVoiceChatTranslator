@@ -24,44 +24,65 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Configure MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Generate application icon
         shell: pwsh
         run: ./build/create-icon.ps1
 
-      - name: Publish self-contained Windows x64 app
-        run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o publish
+      - name: Publish self-contained application without single-file bundling
+        run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o publish/App
 
-      - name: Publish self-contained updater
-        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o updater-publish
+      - name: Publish self-contained updater without single-file bundling
+        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o updater-publish
 
-      - name: Include updater in app package
+      - name: Include updater runtime under App/Updater
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path publish/app | Out-Null
-          Copy-Item updater-publish/* publish/app/ -Recurse -Force
+          New-Item -ItemType Directory -Force -Path publish/App/Updater | Out-Null
+          Copy-Item updater-publish/* publish/App/Updater/ -Recurse -Force
 
       - name: Download local Vulkan translation runtime
         shell: pwsh
         run: |
           $url = "https://github.com/ggml-org/llama.cpp/releases/download/b12921/llama-b12921-bin-win-vulkan-x64.zip"
           Invoke-WebRequest -Uri $url -OutFile llama-vulkan.zip
-          New-Item -ItemType Directory -Force -Path publish/app/llama | Out-Null
-          Expand-Archive -Path llama-vulkan.zip -DestinationPath publish/app/llama -Force
-          $server = Get-ChildItem publish/app/llama -Recurse -Filter llama-server.exe | Select-Object -First 1
-          if (-not $server) {
-            throw "llama-server.exe was not found in the Vulkan runtime archive."
-          }
+          New-Item -ItemType Directory -Force -Path publish/App/llama | Out-Null
+          Expand-Archive -Path llama-vulkan.zip -DestinationPath publish/App/llama -Force
+          $server = Get-ChildItem publish/App/llama -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (-not $server) { throw "llama-server.exe was not found in the Vulkan runtime archive." }
           Write-Host "Translation runtime: $($server.FullName)"
 
-      - name: Verify Whisper native runtimes
+      - name: Verify managed and native dependencies
         shell: pwsh
         run: |
-          $nativeFiles = Get-ChildItem publish -Recurse -File | Where-Object {
-            $_.Name -match 'whisper.*\.dll|ggml.*\.dll'
-          }
+          $appExe = "publish/App/RealtimeVoiceChatTranslator.exe"
+          if (-not (Test-Path $appExe)) { throw "Managed application executable is missing from App/." }
+          $nativeFiles = Get-ChildItem publish/App -Recurse -File | Where-Object { $_.Name -match 'whisper.*\\.dll|ggml.*\\.dll|onnxruntime.*\\.dll' }
           $nativeFiles | ForEach-Object { Write-Host $_.FullName }
-          if (-not $nativeFiles) {
-            throw "Whisper native runtime DLLs were not found in the publish output."
+          if (-not $nativeFiles) { throw "Whisper/ggml native runtime DLLs were not found under App/." }
+          $managedFiles = Get-ChildItem publish/App -File -Filter *.dll
+          if (-not $managedFiles) { throw "Managed dependency DLLs were not found beside the App executable." }
+
+      - name: Build native root launcher
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path publish | Out-Null
+          cl /nologo /O2 /MT /EHsc /DUNICODE /D_UNICODE /Fe:publish\\RealtimeVoiceChatTranslator.exe build/launcher.cpp /link /SUBSYSTEM:WINDOWS Shell32.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native launcher compilation failed." }
+          if (-not (Test-Path publish/RealtimeVoiceChatTranslator.exe)) { throw "Root launcher executable was not created." }
+
+      - name: Verify distribution root contains only the launcher EXE
+        shell: pwsh
+        run: |
+          $rootFiles = @(Get-ChildItem publish -File)
+          if ($rootFiles.Count -ne 1 -or $rootFiles[0].Name -ne "RealtimeVoiceChatTranslator.exe") {
+            throw "Distribution root must contain only RealtimeVoiceChatTranslator.exe. Found: $($rootFiles.Name -join ', ')"
+          }
+          $rootDirectories = @(Get-ChildItem publish -Directory)
+          if ($rootDirectories.Count -ne 1 -or $rootDirectories[0].Name -ne "App") {
+            throw "Distribution root must contain only the App directory beside the launcher."
           }
 
       - name: Remove debug symbols and verify package
