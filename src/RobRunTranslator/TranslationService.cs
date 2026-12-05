@@ -90,21 +90,38 @@ public sealed class TranslationService : IAsyncDisposable
                     long downloaded = 0;
                     int read;
                     var lastPercent = -5;
+                    long lastReportedBytes = 0;
                     while ((read = await input.ReadAsync(buffer)) > 0)
                     {
                         await output.WriteAsync(buffer.AsMemory(0, read));
                         hasher.AppendData(buffer, 0, read);
                         downloaded += read;
+
                         if (totalBytes is > 0)
                         {
                             var percent = (int)(downloaded * 100 / totalBytes.Value);
                             if (percent >= lastPercent + 5)
                             {
                                 lastPercent = percent;
-                                status?.Invoke($"日本語翻訳モデルをダウンロードしています… {percent}%");
+                                var downloadedMb = downloaded / 1024d / 1024d;
+                                var totalMb = totalBytes.Value / 1024d / 1024d;
+                                status?.Invoke(
+                                    $"日本語翻訳モデルをダウンロードしています… {downloadedMb:N0} / {totalMb:N0} MB ({percent}%)");
                             }
                         }
+                        else if (downloaded - lastReportedBytes >= 5 * 1024 * 1024)
+                        {
+                            lastReportedBytes = downloaded;
+                            var downloadedMb = downloaded / 1024d / 1024d;
+                            status?.Invoke(
+                                $"日本語翻訳モデルをダウンロードしています… {downloadedMb:N0} MB ダウンロード済み");
+                        }
                     }
+
+                    var completedMb = downloaded / 1024d / 1024d;
+                    status?.Invoke(totalBytes is > 0
+                        ? $"日本語翻訳モデルのダウンロード完了… {completedMb:N0} MB"
+                        : $"日本語翻訳モデルのダウンロード完了… {completedMb:N0} MB");
                     await output.FlushAsync();
 
                     if (totalBytes is > 0 && downloaded != totalBytes.Value)
