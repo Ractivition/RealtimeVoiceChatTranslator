@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
@@ -67,10 +68,6 @@ public sealed class UpdateService
         Action<string>? status = null,
         CancellationToken cancellationToken = default)
     {
-        var updaterSource = Path.Combine(applicationDirectory, "app", "RealtimeVoiceChatUpdater.exe");
-        if (!File.Exists(updaterSource))
-            throw new FileNotFoundException("更新プログラムが見つかりません。", updaterSource);
-
         var workDirectory = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDirectory);
         var packagePath = Path.Combine(workDirectory, PackageName);
@@ -111,8 +108,17 @@ public sealed class UpdateService
                 await output.FlushAsync(cancellationToken);
             }
 
+            status?.Invoke("更新プログラムを準備しています…");
+            using (var archive = ZipFile.OpenRead(packagePath))
+            {
+                var updaterEntry = archive.GetEntry("app/RealtimeVoiceChatUpdater.exe")
+                    ?? throw new InvalidDataException("更新パッケージに更新プログラムが含まれていません。");
+                await using var updaterInput = updaterEntry.Open();
+                await using var updaterOutput = new FileStream(updaterPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await updaterInput.CopyToAsync(updaterOutput, cancellationToken);
+            }
+
             status?.Invoke("更新プログラムを起動しています…");
-            File.Copy(updaterSource, updaterPath, overwrite: true);
             var start = new ProcessStartInfo
             {
                 FileName = updaterPath,
