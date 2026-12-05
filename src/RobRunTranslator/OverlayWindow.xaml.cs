@@ -14,8 +14,11 @@ public partial class OverlayWindow : Window
         };
     }
 
-    public void SetSubtitle(string text)
+    public void SetSubtitle(string english, string japanese)
     {
-        SubtitleText.Text = text;
+        EnglishSubtitleText.Text = english;
+        JapaneseSubtitleText.Text = japanese;
     }
+
+    public void SetTranslation(string japanese) => JapaneseSubtitleText.Text = japanese;
 }
