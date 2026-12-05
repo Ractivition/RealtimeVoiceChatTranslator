@@ -228,6 +228,47 @@ public sealed class TranslationService : IAsyncDisposable
 
     private static async Task<string?> GetRemoteSha256FromApiAsync()
     {
+        // Xet-backed files may not expose the traditional "lfs" object in the
+        // repository tree response. The Hub's LFS-files endpoint exposes the
+        // file SHA-256 separately from the Xet chunk/content hash.
+        const string lfsFilesUrl =
+            "https://huggingface.co/api/models/pfnet/plamo-3-translate-0.8b-GGUF/lfs-files";
+        try
+        {
+            using var response = await Http.GetAsync(lfsFilesUrl, HttpCompletionOption.ResponseHeadersRead);
+            if (response.IsSuccessStatusCode)
+            {
+                await using var stream = await response.Content.ReadAsStreamAsync();
+                using var document = await JsonDocument.ParseAsync(stream);
+                var files = document.RootElement;
+                if (files.ValueKind == JsonValueKind.Object
+                    && files.TryGetProperty("objects", out var objects))
+                    files = objects;
+
+                if (files.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var file in files.EnumerateArray())
+                    {
+                        var filename = GetJsonString(file, "filename")
+                            ?? GetJsonString(file, "path");
+                        if (!string.Equals(filename, ModelFileName, StringComparison.Ordinal))
+                            continue;
+
+                        foreach (var propertyName in new[] { "file_oid", "oid", "sha256" })
+                        {
+                            var hash = NormalizeSha256(GetJsonString(file, propertyName));
+                            if (IsSha256(hash)) return hash;
+                        }
+                    }
+                }
+            }
+        }
+        catch (HttpRequestException) { }
+        catch (TaskCanceledException) { }
+        catch (JsonException) { }
+
+        // Compatibility fallback for repositories that still publish LFS
+        // metadata through the tree endpoint.
         const string metadataUrl =
             "https://huggingface.co/api/models/pfnet/plamo-3-translate-0.8b-GGUF/tree/main?recursive=false&expand=true";
         try
@@ -241,8 +282,7 @@ public sealed class TranslationService : IAsyncDisposable
 
             foreach (var file in document.RootElement.EnumerateArray())
             {
-                if (!file.TryGetProperty("path", out var path)
-                    || !string.Equals(path.GetString(), ModelFileName, StringComparison.Ordinal))
+                if (!string.Equals(GetJsonString(file, "path"), ModelFileName, StringComparison.Ordinal))
                     continue;
 
                 if (!file.TryGetProperty("lfs", out var lfs)
@@ -251,13 +291,7 @@ public sealed class TranslationService : IAsyncDisposable
 
                 foreach (var propertyName in new[] { "sha256", "oid" })
                 {
-                    if (!lfs.TryGetProperty(propertyName, out var hashElement)
-                        || hashElement.ValueKind != JsonValueKind.String)
-                        continue;
-
-                    var hash = hashElement.GetString()?.Trim().Trim('"');
-                    if (hash?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true)
-                        hash = hash[7..];
+                    var hash = NormalizeSha256(GetJsonString(lfs, propertyName));
                     if (IsSha256(hash)) return hash;
                 }
                 return null;
@@ -268,6 +302,21 @@ public sealed class TranslationService : IAsyncDisposable
         catch (JsonException) { }
 
         return null;
+    }
+
+    private static string? GetJsonString(JsonElement element, string propertyName) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(propertyName, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static string? NormalizeSha256(string? value)
+    {
+        var hash = value?.Trim().Trim('"');
+        if (hash?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true)
+            hash = hash[7..];
+        return hash;
     }
 
     private static string? GetRemoteSha256(HttpResponseMessage response)
