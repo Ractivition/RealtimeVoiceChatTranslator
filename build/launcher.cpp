@@ -66,7 +66,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     {
         pathValue.clear();
     }
-    const std::wstring updatedPath = appDirectory.native() + L";" + pathValue;
+    std::wstring updatedPath = appDirectory.native() + L";" + pathValue;
+    // Add every packaged subdirectory too: some NuGet native assets and llama.cpp
+    // dependencies may be emitted below runtimes/ or llama/ rather than App/ itself.
+    std::error_code directoryError;
+    for (std::filesystem::recursive_directory_iterator it(appDirectory, directoryError), end;
+         !directoryError && it != end; it.increment(directoryError))
+    {
+        if (it->is_directory(directoryError))
+            updatedPath += L";" + it->path().native();
+        if (directoryError)
+            directoryError.clear();
+    }
     SetEnvironmentVariableW(L"PATH", updatedPath.c_str());
     SetCurrentDirectoryW(appDirectory.c_str());
 
