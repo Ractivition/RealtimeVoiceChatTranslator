@@ -123,8 +123,14 @@ public partial class MainWindow : Window
 
     private void OnTextRecognized(string text, bool isEnglish)
     {
-        // Ignore non-English events entirely: no original subtitle and no status text.
-        if (!isEnglish)
+        // Ignore non-English events and Whisper's blank-audio/silence placeholders.
+        if (!isEnglish || string.IsNullOrWhiteSpace(text))
+            return;
+
+        var normalized = text.Trim().Trim('[', ']', ' ', '\t', '.', '!', '?', '-', '_');
+        if (normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SILENCE", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("NO SPEECH", StringComparison.OrdinalIgnoreCase))
             return;
 
         var sequence = Interlocked.Increment(ref _subtitleSequence);
