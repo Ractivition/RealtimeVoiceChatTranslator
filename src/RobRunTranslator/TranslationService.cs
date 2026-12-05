@@ -33,29 +33,36 @@ public sealed class TranslationService : IAsyncDisposable
                 using var response = await Http.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
                 var totalBytes = response.Content.Headers.ContentLength;
-                await using var input = await response.Content.ReadAsStreamAsync();
-                await using var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None);
-                var buffer = new byte[1024 * 1024];
-                long downloaded = 0;
-                int read;
-                var lastPercent = -5;
-                while ((read = await input.ReadAsync(buffer)) > 0)
+                await using (var input = await response.Content.ReadAsStreamAsync())
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, read));
-                    downloaded += read;
-                    if (totalBytes is > 0)
+                    // Close the output stream before moving the completed file.
+                    // FileShare.None prevents File.Move while this stream is still open on Windows.
+                    await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
-                        var percent = (int)(downloaded * 100 / totalBytes.Value);
-                        if (percent >= lastPercent + 5)
+                        var buffer = new byte[1024 * 1024];
+                        long downloaded = 0;
+                        int read;
+                        var lastPercent = -5;
+                        while ((read = await input.ReadAsync(buffer)) > 0)
                         {
-                            lastPercent = percent;
-                            status?.Invoke($"日本語翻訳モデルをダウンロードしています… {percent}%");
+                            await output.WriteAsync(buffer.AsMemory(0, read));
+                            downloaded += read;
+                            if (totalBytes is > 0)
+                            {
+                                var percent = (int)(downloaded * 100 / totalBytes.Value);
+                                if (percent >= lastPercent + 5)
+                                {
+                                    lastPercent = percent;
+                                    status?.Invoke($"日本語翻訳モデルをダウンロードしています… {percent}%");
+                                }
+                            }
                         }
+                        await output.FlushAsync();
                     }
                 }
-                await output.FlushAsync();
                 if (new FileInfo(temporaryPath).Length < 500_000_000)
                     throw new InvalidDataException("翻訳モデルのダウンロードサイズが不正です。");
+                status?.Invoke("ダウンロードした翻訳モデルを保存しています…");
                 File.Move(temporaryPath, modelPath, true);
             }
             finally
