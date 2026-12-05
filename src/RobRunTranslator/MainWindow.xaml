@@ -70,7 +70,7 @@
                 <TextBlock x:Name="TranslationText" Text="翻訳結果がここに表示されます。"
                            Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="17"/>
             </Border>
-            <TextBlock Text="翻訳はPC内で実行されます。初回のみ翻訳モデル（約1.4GB）をダウンロードします。"
+            <TextBlock Text="翻訳はPC内で実行されます。初回のみ翻訳モデル（約573MB）をダウンロードします。"
                        Foreground="#8993A3" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
             <Border Background="#242A35" CornerRadius="8" Padding="12" Margin="0,14,0,0">
                 <StackPanel>
