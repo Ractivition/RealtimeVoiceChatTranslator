@@ -1,14 +1,32 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
 
 namespace RobRunTranslator;
 
-public sealed class SubtitleLine
+public sealed class SubtitleLine : INotifyPropertyChanged
 {
+    private string _japanese = "翻訳中…";
+
     public long Sequence { get; init; }
     public string English { get; init; } = "";
-    public string Japanese { get; set; } = "翻訳中…";
+    public string Japanese
+    {
+        get => _japanese;
+        set
+        {
+            if (_japanese == value) return;
+            _japanese = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
 public partial class OverlayWindow : Window
@@ -27,7 +45,7 @@ public partial class OverlayWindow : Window
         };
     }
 
-    private void OverlayHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void OverlaySurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.LeftButton == MouseButtonState.Pressed)
         {
@@ -47,15 +65,6 @@ public partial class OverlayWindow : Window
     public void SetTranslation(long sequence, string japanese)
     {
         if (_lineBySequence.TryGetValue(sequence, out var line))
-        {
             line.Japanese = japanese;
-            // Refresh the bound item so the translated text appears immediately.
-            var index = SubtitleLines.IndexOf(line);
-            if (index >= 0)
-            {
-                SubtitleLines[index] = line;
-                HistoryScroll.ScrollToEnd();
-            }
-        }
     }
 }
