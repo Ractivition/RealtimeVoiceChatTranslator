@@ -25,7 +25,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
     private readonly SemaphoreSlim _initializeLock = new(1, 1);
     private bool _initialized;
 
-    public event Action<string>? TextRecognized;
+    public event Action<string, bool>? TextRecognized;
     public event Action<string>? RecognitionError;
 
     public async Task InitializeAsync(Action<string>? status = null)
