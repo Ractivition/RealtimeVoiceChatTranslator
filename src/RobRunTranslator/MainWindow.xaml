@@ -14,7 +14,7 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
             <TextBlock Text="ROB RUN Translator" FontSize="25" FontWeight="Bold"/>
-            <TextBlock Text="ゲーム内VCを英語・日本語の2段字幕で表示" Margin="0,5,0,0"
+            <TextBlock Text="ゲーム内VCを原文・日本語訳の2段字幕で表示" Margin="0,5,0,0"
                        Foreground="#AAB2C0" FontSize="13"/>
         </StackPanel>
         <Border Grid.Row="1" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,18,0,14">
@@ -49,9 +49,9 @@
             </StackPanel>
         </Border>
         <StackPanel Grid.Row="3">
-            <TextBlock Text="ENGLISH" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
+            <TextBlock Text="原文" Foreground="#80C7FF" FontWeight="SemiBold" Margin="0,0,0,5"/>
             <Border Background="#242A35" CornerRadius="8" Padding="12">
-                <TextBlock x:Name="RecognizedText" Text="英語のVCが流れると、ここに原文が表示されます。"
+                <TextBlock x:Name="RecognizedText" Text="音声認識した原文がここに表示されます。"
                            Foreground="#F3F4F6" TextWrapping="Wrap" FontSize="16"/>
             </Border>
             <TextBlock Text="日本語訳" Foreground="#65D6A6" FontWeight="SemiBold" Margin="0,10,0,5"/>
