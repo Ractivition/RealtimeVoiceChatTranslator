@@ -24,9 +24,12 @@
                 <TextBlock Text="ゲームやアプリのボイスチャットを原文・日本語訳で表示" Margin="0,5,0,0"
                            Foreground="#AAB2C0" FontSize="11"/>
             </StackPanel>
-            <TextBlock x:Name="VersionText" Grid.Column="1" VerticalAlignment="Top"
-                       HorizontalAlignment="Right" Foreground="#8993A3" FontSize="12"
-                       Margin="8,5,0,0"/>
+            <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="8,2,0,0">
+                <TextBlock x:Name="WashingtonTimeText" Text="--:--" HorizontalAlignment="Right"
+                           Foreground="#80C7FF" FontSize="13" FontWeight="SemiBold"/>
+                <TextBlock x:Name="VersionText" HorizontalAlignment="Right"
+                           Foreground="#8993A3" FontSize="12" Margin="0,2,0,0"/>
+            </StackPanel>
         </Grid>
         <Border Grid.Row="1" Background="#242A35" CornerRadius="8" Padding="12" Margin="0,18,0,14">
             <StackPanel>
@@ -38,7 +41,7 @@
                     <ComboBox x:Name="ProcessCombo" Height="32" VerticalContentAlignment="Center"
                               DisplayMemberPath="DisplayName"/>
                 </DockPanel>
-                <TextBlock Text="音声を取得したいアプリを選択してください。子プロセスの音声も含めて取得します。"
+                <TextBlock Text="音声を取得したいアプリを選択してください。"
                            Foreground="#8993A3" FontSize="12" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
@@ -91,7 +94,7 @@
                                    VerticalAlignment="Center" HorizontalAlignment="Right"
                                    FontSize="13" Foreground="#80C7FF"/>
                     </Grid>
-                    <TextBlock Text="透過度はスライダーで調整できます。幅と高さはオーバーレイを直接ドラッグして変更できます。"
+                    <TextBlock Text="幅と高さはオーバーレイを直接ドラッグして変更できます。"
                                Foreground="#8993A3" FontSize="11" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
