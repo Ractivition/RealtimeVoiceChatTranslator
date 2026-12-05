@@ -23,6 +23,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _audioStatusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private OverlaySettings _overlaySettings = new();
 
+    // AppContext.BaseDirectory points to .NET's temporary extraction folder
+    // for single-file deployments. Use the actual EXE location for installed files.
+    private static string GetInstallDirectory()
+    {
+        var executablePath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(executablePath))
+            return Path.GetDirectoryName(Path.GetFullPath(executablePath))!;
+        return AppContext.BaseDirectory;
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -75,7 +85,7 @@ public partial class MainWindow : Window
             StatusText.Text = $"バージョン {release.Tag} をダウンロードしています…";
             await updater.DownloadAndLaunchUpdaterAsync(
                 release,
-                AppContext.BaseDirectory,
+                GetInstallDirectory(),
                 Environment.ProcessId,
                 message => Dispatcher.BeginInvoke(() =>
                 {
@@ -120,7 +130,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "app", "overlay-settings.json");
+            var path = Path.Combine(GetInstallDirectory(), "app", "overlay-settings.json");
             if (File.Exists(path))
                 return JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(path)) ?? new OverlaySettings();
         }
@@ -133,7 +143,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "overlay-settings.json");
+            var path = Path.Combine(GetInstallDirectory(), "app", "overlay-settings.json");
             File.WriteAllText(path, JsonSerializer.Serialize(_overlaySettings, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { /* Settings are optional; keep shutting down if the folder is read-only. */ }
