@@ -41,7 +41,11 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 return;
 
             // Keep downloaded models beside the portable EXE.
-            var modelDirectory = Path.Combine(AppContext.BaseDirectory, "app", "Models");
+            var executableDirectory = Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty);
+            var installDirectory = string.IsNullOrWhiteSpace(executableDirectory)
+                ? AppContext.BaseDirectory
+                : executableDirectory;
+            var modelDirectory = Path.Combine(installDirectory, "app", "Models");
             Directory.CreateDirectory(modelDirectory);
             var modelPath = Path.Combine(modelDirectory, "ggml-base.en.bin");
 
