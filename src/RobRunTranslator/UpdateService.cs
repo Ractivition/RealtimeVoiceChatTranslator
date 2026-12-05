@@ -131,8 +131,6 @@ public sealed class UpdateService
             start.ArgumentList.Add(packagePath);
             start.ArgumentList.Add(currentProcessId.ToString());
             start.ArgumentList.Add(Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe"));
-            start.ArgumentList.Add(release.Version.ToString());
-            start.ArgumentList.Add(workDirectory);
 
             var updaterProcess = Process.Start(start);
             if (updaterProcess is null)
