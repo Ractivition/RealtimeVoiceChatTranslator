@@ -31,7 +31,7 @@ public sealed class AudioCaptureController
     public int? TargetProcessId => _targetProcessId;
     public event Action<float[]>? AudioSegmentAvailable;
 
-    public async Task StartAsync(int processId, Action<long> packetReceived)
+    public async Task StartAsync(int processId)
     {
         if (_recorder is not null)
             throw new InvalidOperationException("Audio capture is already running.");
@@ -87,9 +87,6 @@ public sealed class AudioCaptureController
                 Interlocked.Increment(ref _packetCount);
                 Interlocked.Exchange(ref _lastPacketUtcTicks, DateTime.UtcNow.Ticks);
                 Volatile.Write(ref _hasAudibleAudio, rms >= AudibleRmsThreshold ? 1 : 0);
-                var count = Interlocked.Read(ref _packetCount);
-                if (count == 1 || count % 20 == 0)
-                    packetReceived(count);
 
                 float[]? completedSegment = null;
                 lock (_audioLock)
