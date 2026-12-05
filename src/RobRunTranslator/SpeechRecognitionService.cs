@@ -149,8 +149,10 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 await foreach (var result in _processor!.ProcessAsync(wavStream))
                 {
                     var text = result.Text?.Trim();
-                    if (!string.IsNullOrWhiteSpace(text))
-                        TextRecognized?.Invoke(text, isEnglish);
+                    if (ShouldIgnoreTranscription(text))
+                        continue;
+
+                    TextRecognized?.Invoke(text!, isEnglish);
                 }
             }
             catch (Exception ex)
@@ -159,6 +161,17 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
                 RecognitionError?.Invoke(ex.Message);
             }
         }
+    }
+
+    private static bool ShouldIgnoreTranscription(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        var normalized = text.Trim().Trim('[', ']', ' ', '\t', '.', '!', '?', '-', '_');
+        return normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
+               || normalized.Equals("SILENCE", StringComparison.OrdinalIgnoreCase)
+               || normalized.Equals("NO SPEECH", StringComparison.OrdinalIgnoreCase);
     }
 
     private static byte[] CreateWav(float[] samples)
