@@ -92,7 +92,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "overlay-settings.json");
+            var path = Path.Combine(AppContext.BaseDirectory, "app", "overlay-settings.json");
             if (File.Exists(path))
                 return JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(path)) ?? new OverlaySettings();
         }
