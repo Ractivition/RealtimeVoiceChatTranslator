@@ -93,7 +93,10 @@ internal static class Program
         }
         finally
         {
-            if (!preserveRecoveryFiles)\n            {\n                try { Directory.Delete(workRoot, recursive: true); } catch { }\n            }
+            if (!preserveRecoveryFiles)
+            {
+                try { Directory.Delete(workRoot, recursive: true); } catch { }
+            }
         }
     }
 
