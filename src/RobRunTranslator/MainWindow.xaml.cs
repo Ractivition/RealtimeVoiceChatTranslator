@@ -254,7 +254,15 @@ public partial class MainWindow : Window
     {
         if (_overlay is null || !_overlay.IsVisible)
         {
-            _overlay = new OverlayWindow(_overlaySettings.OpacityPercent, _overlaySettings.Width);
+            _overlay = new OverlayWindow(_overlaySettings.OpacityPercent, _overlaySettings.Width, _overlaySettings.Height);
+            _overlay.UserResized += (width, height) =>
+            {
+                _overlaySettings.Width = width;
+                _overlaySettings.Height = height;
+                if (Math.Abs(WidthSlider.Value - width) > 0.5)
+                    WidthSlider.Value = width;
+                UpdateOverlaySettingLabels();
+            };
             _overlay.Show();
             if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
                 _overlay.AddSubtitle(Interlocked.Read(ref _subtitleSequence), RecognizedText.Text);
@@ -305,4 +313,5 @@ public sealed class OverlaySettings
 {
     public int OpacityPercent { get; set; } = 60;
     public int Width { get; set; } = 1350;
+    public int Height { get; set; } = 96;
 }
