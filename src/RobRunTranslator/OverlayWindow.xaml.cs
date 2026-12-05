@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Runtime.InteropServices;
 
 namespace RobRunTranslator;
 
@@ -34,12 +35,22 @@ public partial class OverlayWindow : Window
 {
     public ObservableCollection<SubtitleLine> SubtitleLines { get; } = new();
     private readonly Dictionary<long, SubtitleLine> _lineBySequence = new();
+    private ResizeEdges _resizeEdges;
+    private Point _resizeStartCursor;
+    private double _resizeStartLeft;
+    private double _resizeStartTop;
+    private double _resizeStartWidth;
+    private double _resizeStartHeight;
+    private bool _isResizing;
 
-    public OverlayWindow(int opacityPercent = 60, int overlayWidth = 1350)
+    public event Action<int, int>? UserResized;
+
+    public OverlayWindow(int opacityPercent = 60, int overlayWidth = 1350, int overlayHeight = 96)
     {
         InitializeComponent();
         SetOpacity(opacityPercent);
         SetOverlayWidth(overlayWidth);
+        SetOverlayHeight(overlayHeight);
         DataContext = this;
         Loaded += (_, _) =>
         {
@@ -59,13 +70,141 @@ public partial class OverlayWindow : Window
         HistoryScroll.Width = Math.Clamp(width, 600, 1600);
     }
 
+    public void SetOverlayHeight(int height)
+    {
+        HistoryScroll.Height = Math.Clamp(height, 44, 500);
+        Height = HistoryScroll.Height + 4;
+    }
+
+    private void OverlayWindow_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateViewportSize();
+
+    private void UpdateViewportSize()
+    {
+        if (!IsInitialized) return;
+        HistoryScroll.Width = Math.Clamp(ActualWidth - 18, 600, 1600);
+        HistoryScroll.Height = Math.Clamp(ActualHeight - 4, 44, 500);
+    }
+
     private void OverlaySurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        var point = e.GetPosition(this);
+        var edges = GetResizeEdges(point);
+        if (edges != ResizeEdges.None)
+        {
+            _resizeEdges = edges;
+            _resizeStartCursor = GetCursorPosition();
+            _resizeStartLeft = Left;
+            _resizeStartTop = Top;
+            _resizeStartWidth = Width;
+            _resizeStartHeight = Height;
+            _isResizing = CaptureMouse();
+            e.Handled = _isResizing;
+            return;
+        }
+
         if (e.LeftButton == MouseButtonState.Pressed)
         {
             try { DragMove(); }
             catch (InvalidOperationException) { /* Ignore an interrupted drag. */ }
         }
+    }
+
+    private void OverlaySurface_MouseMove(object sender, MouseEventArgs e)
+    {
+        var point = e.GetPosition(this);
+        if (!_isResizing)
+        {
+            Cursor = CursorForEdges(GetResizeEdges(point));
+            return;
+        }
+
+        var current = GetCursorPosition();
+        var dx = current.X - _resizeStartCursor.X;
+        var dy = current.Y - _resizeStartCursor.Y;
+
+        var minWidth = MinWidth;
+        var maxWidth = MaxWidth;
+        var minHeight = MinHeight;
+        var maxHeight = MaxHeight;
+
+        if ((_resizeEdges & ResizeEdges.Left) != 0)
+        {
+            var delta = Math.Clamp(dx, _resizeStartWidth - maxWidth, _resizeStartWidth - minWidth);
+            Width = _resizeStartWidth - delta;
+            Left = _resizeStartLeft + delta;
+        }
+        else if ((_resizeEdges & ResizeEdges.Right) != 0)
+        {
+            Width = Math.Clamp(_resizeStartWidth + dx, minWidth, maxWidth);
+        }
+
+        if ((_resizeEdges & ResizeEdges.Top) != 0)
+        {
+            var delta = Math.Clamp(dy, _resizeStartHeight - maxHeight, _resizeStartHeight - minHeight);
+            Height = _resizeStartHeight - delta;
+            Top = _resizeStartTop + delta;
+        }
+        else if ((_resizeEdges & ResizeEdges.Bottom) != 0)
+        {
+            Height = Math.Clamp(_resizeStartHeight + dy, minHeight, maxHeight);
+        }
+
+        e.Handled = true;
+    }
+
+    private void OverlaySurface_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isResizing) return;
+        _isResizing = false;
+        _resizeEdges = ResizeEdges.None;
+        ReleaseMouseCapture();
+        UserResized?.Invoke((int)Math.Round(HistoryScroll.Width), (int)Math.Round(HistoryScroll.Height));
+        e.Handled = true;
+    }
+
+    private ResizeEdges GetResizeEdges(Point point)
+    {
+        const double edge = 10;
+        var result = ResizeEdges.None;
+        if (point.X <= edge) result |= ResizeEdges.Left;
+        else if (point.X >= ActualWidth - edge) result |= ResizeEdges.Right;
+        if (point.Y <= edge) result |= ResizeEdges.Top;
+        else if (point.Y >= ActualHeight - edge) result |= ResizeEdges.Bottom;
+        return result;
+    }
+
+    private static Cursor CursorForEdges(ResizeEdges edges) => edges switch
+    {
+        ResizeEdges.Left or ResizeEdges.Right => Cursors.SizeWE,
+        ResizeEdges.Top or ResizeEdges.Bottom => Cursors.SizeNS,
+        ResizeEdges.TopLeft or ResizeEdges.BottomRight => Cursors.SizeNWSE,
+        ResizeEdges.TopRight or ResizeEdges.BottomLeft => Cursors.SizeNESW,
+        _ => Cursors.Arrow
+    };
+
+    private static Point GetCursorPosition()
+    {
+        GetCursorPos(out var point);
+        return new Point(point.X, point.Y);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out NativePoint point);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [Flags]
+    private enum ResizeEdges
+    {
+        None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8,
+        TopLeft = Left | Top, TopRight = Right | Top,
+        BottomLeft = Left | Bottom, BottomRight = Right | Bottom
     }
 
     public void AddSubtitle(long sequence, string english)
