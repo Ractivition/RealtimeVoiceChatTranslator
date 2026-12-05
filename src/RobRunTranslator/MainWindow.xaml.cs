@@ -18,6 +18,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         _capture.AudioSegmentAvailable += samples => _speech.Enqueue(samples);
         _speech.TextRecognized += OnTextRecognized;
+        _speech.RecognitionError += message => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_isClosing)
+                StatusText.Text = $"音声認識エラー: {message}";
+        }, DispatcherPriority.Background);
         RefreshProcesses();
     }
 
