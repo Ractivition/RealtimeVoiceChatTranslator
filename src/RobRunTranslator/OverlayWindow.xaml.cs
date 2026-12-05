@@ -73,8 +73,7 @@ public partial class OverlayWindow : Window
 
     public void SetOverlayHeight(int height)
     {
-        HistoryScroll.Height = Math.Clamp(height, 44, 500);
-        Height = HistoryScroll.Height + 4;
+        Height = Math.Clamp(height, 44, 500) + 4;
     }
 
     private void OverlayWindow_SizeChanged(object sender, SizeChangedEventArgs e) =>
@@ -84,7 +83,6 @@ public partial class OverlayWindow : Window
     {
         if (!IsInitialized) return;
         HistoryScroll.Width = Math.Clamp(ActualWidth - 18, 600, 1600);
-        HistoryScroll.Height = Math.Clamp(ActualHeight - 4, 44, 500);
     }
 
     private void OverlaySurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -121,8 +119,9 @@ public partial class OverlayWindow : Window
         }
 
         var current = GetCursorPosition();
-        var dx = current.X - _resizeStartCursor.X;
-        var dy = current.Y - _resizeStartCursor.Y;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var dx = (current.X - _resizeStartCursor.X) / dpi.DpiScaleX;
+        var dy = (current.Y - _resizeStartCursor.Y) / dpi.DpiScaleY;
 
         var minWidth = MinWidth;
         var maxWidth = MaxWidth;
@@ -160,7 +159,7 @@ public partial class OverlayWindow : Window
         _isResizing = false;
         _resizeEdges = ResizeEdges.None;
         ReleaseMouseCapture();
-        UserResized?.Invoke((int)Math.Round(HistoryScroll.Width), (int)Math.Round(HistoryScroll.Height));
+        UserResized?.Invoke((int)Math.Round(HistoryScroll.Width), (int)Math.Round(ActualHeight - 4));
         e.Handled = true;
     }
 
