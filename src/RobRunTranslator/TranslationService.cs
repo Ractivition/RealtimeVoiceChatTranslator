@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -141,8 +140,6 @@ public sealed class TranslationService : IAsyncDisposable
     {
         if (!_initialized) throw new InvalidOperationException("翻訳エンジンがまだ準備できていません。");
         await _translationLock.WaitAsync();
-        var translationStarted = Stopwatch.GetTimestamp();
-        PerformanceLog.Write("TranslationStart", $"characters={english.Length}");
         try
         {
             const string instruction =
@@ -172,7 +169,6 @@ public sealed class TranslationService : IAsyncDisposable
                 .GetProperty("message").GetProperty("content").GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(translated))
                 throw new InvalidDataException("翻訳結果が空でした。");
-            PerformanceLog.Write("TranslationComplete", $"ms={Stopwatch.GetElapsedTime(translationStarted).TotalMilliseconds:F1};characters={translated.Length}");
             return translated;
         }
         finally { _translationLock.Release(); }
