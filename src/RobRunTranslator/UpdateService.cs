@@ -86,7 +86,8 @@ public sealed class UpdateService
         var workDirectory = Path.Combine(Path.GetTempPath(), "RealtimeVoiceChatTranslator", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDirectory);
         var packagePath = Path.Combine(workDirectory, PackageName);
-        var updaterPath = Path.Combine(workDirectory, "RealtimeVoiceChatUpdater.exe");
+        var updaterDirectory = Path.Combine(workDirectory, "Updater");
+        var updaterPath = Path.Combine(updaterDirectory, "RealtimeVoiceChatUpdater.exe");
 
         try
         {
@@ -129,17 +130,28 @@ public sealed class UpdateService
             status?.Invoke("更新プログラムを準備しています…");
             using (var archive = ZipFile.OpenRead(packagePath))
             {
-                var updaterEntry = archive.GetEntry("app/RealtimeVoiceChatUpdater.exe")
+                const string updaterPrefix = "App/Updater/";
+                var updaterEntries = archive.Entries
+                    .Where(entry => entry.FullName.StartsWith(updaterPrefix, StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrEmpty(entry.Name))
+                    .ToArray();
+                var updaterEntry = updaterEntries.FirstOrDefault(entry =>
+                    string.Equals(entry.FullName, updaterPrefix + "RealtimeVoiceChatUpdater.exe", StringComparison.OrdinalIgnoreCase))
                     ?? throw new InvalidDataException("更新パッケージに更新プログラムが含まれていません。");
-                await using (var updaterInput = updaterEntry.Open())
-                await using (var updaterOutput = new FileStream(updaterPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+
+                Directory.CreateDirectory(updaterDirectory);
+                var updaterRoot = Path.GetFullPath(updaterDirectory) + Path.DirectorySeparatorChar;
+                foreach (var entry in updaterEntries)
                 {
-                    await updaterInput.CopyToAsync(updaterOutput, cancellationToken);
+                    var relativePath = entry.FullName[updaterPrefix.Length..];
+                    var targetPath = Path.GetFullPath(Path.Combine(updaterDirectory, relativePath));
+                    if (!targetPath.StartsWith(updaterRoot, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Updaterに不正なファイルパスが含まれています。");
+                    Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                    entry.ExtractToFile(targetPath, overwrite: true);
                 }
 
-                // The whole ZIP has already been authenticated against the SHA-256
-                // digest published by GitHub Releases. Compare the extracted updater
-                // with the exact updater entry in that authenticated archive.
+                // The complete ZIP was authenticated against GitHub's SHA-256 digest.
                 await using var archivedUpdater = updaterEntry.Open();
                 var expectedUpdaterHash = Convert.ToHexString(await SHA256.HashDataAsync(archivedUpdater, cancellationToken));
                 var extractedUpdaterHash = GetSha256(updaterPath);
