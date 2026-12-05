@@ -65,12 +65,7 @@ public partial class MainWindow : Window
             if (!_isClosing)
             {
                 IsEnabled = true;
-                StatusText.Text = "アップデート確認に失敗しました。通常どおり利用できます。";
-                MessageBox.Show(
-                    $"アップデートを開始できませんでした。現在のバージョンで起動を続けます。\n\n{ex.Message}",
-                    "アップデート",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                StatusText.Text = "アップデートを確認できませんでした。現在のバージョンで起動を続けます。";
             }
         }
     }
