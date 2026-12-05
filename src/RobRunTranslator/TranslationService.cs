@@ -12,7 +12,7 @@ public sealed class TranslationService : IAsyncDisposable
     private const string ModelFileName = "Hy-MT3-1.8B-Q4_K_M.gguf";
     private const string ModelUrl = "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf?download=true";
     private const string ServerUrl = "http://127.0.0.1:5117";
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
     private Process? _server;
     private readonly SemaphoreSlim _translationLock = new(1, 1);
     private bool _initialized;
