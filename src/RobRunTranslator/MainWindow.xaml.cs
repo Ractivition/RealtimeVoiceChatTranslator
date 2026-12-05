@@ -342,7 +342,7 @@ public partial class MainWindow : Window
         {
             await _capture.StopAsync();
             CaptureButton.Content = "音声認識開始";
-            SetStatus("音声認識を停止しました。別のPIDを選択できます。");
+            SetStatus("音声認識を停止しました。");
             AudioCaptureStatusText.Text = "音声データ: 停止中";
             AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(137, 147, 163));
