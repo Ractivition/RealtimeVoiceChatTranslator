@@ -1,9 +1,9 @@
 <Window x:Class="RobRunTranslator.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="リアルタイムボイスチャット翻訳" Height="700" Width="620"
+        Title="リアルタイムボイスチャット翻訳" Height="760" Width="620"
         FontSize="13"
-        MinHeight="650" MinWidth="560" WindowStartupLocation="CenterScreen"
+        MinHeight="700" MinWidth="560" WindowStartupLocation="CenterScreen"
         Loaded="MainWindow_Loaded"
         Background="#171A21" Foreground="#F3F4F6">
     <Grid Margin="24">
