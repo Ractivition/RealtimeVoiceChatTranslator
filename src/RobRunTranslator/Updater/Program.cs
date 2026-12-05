@@ -84,10 +84,12 @@ internal static class Program
             Directory.CreateDirectory(extractedDirectory);
             Directory.CreateDirectory(backupDirectory);
             ExtractSafely(packagePath, extractedDirectory);
-            var stagedExecutable = Path.Combine(extractedDirectory, "RealtimeVoiceChatTranslator.exe");
-            if (!File.Exists(stagedExecutable)
-                || !File.Exists(Path.Combine(extractedDirectory, "app", "RealtimeVoiceChatUpdater.exe")))
-                throw new InvalidDataException("更新パッケージにアプリ本体またはUpdaterが含まれていません。");
+            var stagedExecutable = Path.Combine(extractedDirectory, "App", "RealtimeVoiceChatTranslator.exe");
+            var stagedLauncher = Path.Combine(extractedDirectory, "RealtimeVoiceChatTranslator.exe");
+            if (!File.Exists(stagedLauncher)
+                || !File.Exists(stagedExecutable)
+                || !File.Exists(Path.Combine(extractedDirectory, "App", "Updater", "RealtimeVoiceChatUpdater.exe")))
+                throw new InvalidDataException("更新パッケージにランチャー、アプリ本体、またはUpdaterが含まれていません。");
 
             var stagedVersionText = FileVersionInfo.GetVersionInfo(stagedExecutable).FileVersion;
             if (!Version.TryParse(stagedVersionText, out var expectedVersion))
@@ -98,17 +100,23 @@ internal static class Program
             CopyTree(appDirectory, backupDirectory, preserveUserData: false);
             updateStarted = true;
 
+            // Remove obsolete application binaries first, while preserving downloaded models
+            // and user settings. This also removes legacy DLLs from the installation root.
+            DeleteFilesExceptUserData(appDirectory);
+
             // Copy every packaged file with retry + SHA-256 verification.
             CopyTreeVerified(extractedDirectory, appDirectory);
 
-            var installedExecutable = Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe");
+            var installedLauncher = Path.Combine(appDirectory, "RealtimeVoiceChatTranslator.exe");
+            var installedExecutable = Path.Combine(appDirectory, "App", "RealtimeVoiceChatTranslator.exe");
             VerifyVersion(installedExecutable, expectedVersion, "インストール先");
             VerifySameFile(stagedExecutable, installedExecutable);
+            VerifySameFile(stagedLauncher, installedLauncher);
 
-            // Do not launch until the installed executable is verified.
+            // Do not launch until both the installed app and root launcher are verified.
             using var started = Process.Start(new ProcessStartInfo
             {
-                FileName = installedExecutable,
+                FileName = installedLauncher,
                 WorkingDirectory = appDirectory,
                 UseShellExecute = true
             });
