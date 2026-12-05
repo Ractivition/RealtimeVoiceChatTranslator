@@ -1,24 +1,21 @@
-# ROB RUN Translator
+# リアルタイムボイスチャット翻訳
 
-ROB RUN (Steam / Windows 11) game voice-chat English-to-Japanese subtitle overlay.
+ゲームやアプリのボイスチャット音声をリアルタイムで認識し、英語の原文と日本語訳を字幕オーバーレイに表示するWindowsアプリです。
 
-## Current status
+## 現在の機能
 
-- [x] WPF application foundation
-- [x] Always-on-top transparent subtitle overlay
-- [x] GitHub Actions Windows build
-- [ ] ROB RUN process audio capture
-- [ ] GPU speech recognition (faster-whisper)
-- [ ] Japanese translation
-- [ ] Installer / portable release package
+- WPFアプリケーション
+- 常に最前面に表示できる字幕オーバーレイ
+- アプリのプロセス音声を取得（子プロセスを含む）
+- Whisperによる英語音声認識
+- ローカル翻訳モデルによる日本語翻訳
+- オーバーレイの幅・高さ・透過度の調整
 
-## Build
+## ビルド
 
-The GitHub Actions workflow builds a self-contained Windows x64 application.
-Open the **Actions** tab, select **Build Windows app**, and download the
-`RobRunTranslator-win-x64` artifact after the workflow completes.
+GitHub Actionsの **Build Windows app** を実行し、完了後に `RealtimeVoiceChatTranslator-win-x64` アーティファクトをダウンロードしてください。
 
-## Requirements
+## 動作環境
 
 - Windows 11 x64
-- NVIDIA GPU recommended for the planned local speech-recognition backend
+- NVIDIA GPU推奨
