@@ -68,6 +68,7 @@ public partial class OverlayWindow : Window
     public void SetOverlayWidth(int width)
     {
         HistoryScroll.Width = Math.Clamp(width, 600, 1600);
+        Width = HistoryScroll.Width + 18;
     }
 
     public void SetOverlayHeight(int height)
