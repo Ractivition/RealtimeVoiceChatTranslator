@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private bool _settingsReady;
     private readonly DispatcherTimer _washingtonClockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _audioStatusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private OverlaySettings _overlaySettings = new();
 
     public MainWindow()
@@ -30,6 +31,8 @@ public partial class MainWindow : Window
         UpdateWashingtonTime();
         _washingtonClockTimer.Tick += (_, _) => UpdateWashingtonTime();
         _washingtonClockTimer.Start();
+        _audioStatusTimer.Tick += (_, _) => UpdateAudioCaptureStatus();
+        _audioStatusTimer.Start();
         _overlaySettings = LoadOverlaySettings();
         OpacitySlider.Value = _overlaySettings.OpacityPercent;
         _settingsReady = true;
@@ -183,6 +186,9 @@ public partial class MainWindow : Window
             await _speech.InitializeAsync(message => SetStatus(message));
             SetStatus($"{selected.Name} (PID {selected.Id}) の音声認識を開始しています…");
             await _capture.StartAsync(selected.Id, OnAudioPacket);
+            AudioCaptureStatusText.Text = "音声データ: 受信待ち…";
+            AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(128, 199, 255));
             CaptureButton.Content = "音声認識停止";
             SetStatus($"取得対象: {selected.Name} (PID {selected.Id})。リアルタイム翻訳中...");
             // Retry translation initialization on the next start if the previous attempt failed.
@@ -242,11 +248,36 @@ public partial class MainWindow : Window
 
     private void OnAudioPacket(long packetCount)
     {
-        Dispatcher.BeginInvoke(() =>
+        // Packet timing and signal level are sampled by the UI timer to avoid
+        // dispatching every audio callback onto the UI thread.
+    }
+
+    private void UpdateAudioCaptureStatus()
+    {
+        if (_isClosing || !_capture.IsRunning)
+            return;
+
+        var lastPacketTicks = _capture.LastPacketUtcTicks;
+        string message;
+        System.Windows.Media.Color color;
+        if (lastPacketTicks == 0 || DateTime.UtcNow - new DateTime(lastPacketTicks, DateTimeKind.Utc) > TimeSpan.FromSeconds(2))
         {
-            if (!_isClosing)
-                PacketText.Text = $"取得対象PID: {_capture.TargetProcessId} / 音声パケット: {packetCount:N0}";
-        }, DispatcherPriority.Background);
+            message = "音声データ: 未受信（対象アプリの音声出力を確認してください）";
+            color = System.Windows.Media.Color.FromRgb(255, 107, 107);
+        }
+        else if (_capture.HasAudibleAudio)
+        {
+            message = "音声データ: 受信中（音量あり・ゲーム音等を含む）";
+            color = System.Windows.Media.Color.FromRgb(101, 214, 166);
+        }
+        else
+        {
+            message = "音声データ: 受信中（無音または極小音量）";
+            color = System.Windows.Media.Color.FromRgb(255, 196, 107);
+        }
+
+        AudioCaptureStatusText.Text = message;
+        AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(color);
     }
 
     private void OnTextRecognized(string text, bool isEnglish)
@@ -318,7 +349,9 @@ public partial class MainWindow : Window
             await _capture.StopAsync();
             CaptureButton.Content = "音声認識開始";
             SetStatus("音声認識を停止しました。別のPIDを選択できます。");
-            PacketText.Text = "音声データ: 停止中";
+            AudioCaptureStatusText.Text = "音声データ: 停止中";
+            AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(137, 147, 163));
         }
         finally
         {
@@ -366,6 +399,7 @@ public partial class MainWindow : Window
         if (_isClosing) return;
         _isClosing = true;
         _washingtonClockTimer.Stop();
+        _audioStatusTimer.Stop();
         SaveOverlaySettings();
         IsEnabled = false;
         try { await CleanupAsync(); }
