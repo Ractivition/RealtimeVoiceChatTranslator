@@ -10,6 +10,8 @@ public sealed class AudioCaptureController
     private long _packetCount;
     private int? _targetProcessId;
     private int _stopInProgress;
+    private long _lastPacketUtcTicks;
+    private int _hasAudibleAudio;
     private readonly object _audioLock = new();
     private readonly List<float> _segmentSamples = new();
     private readonly List<float> _preRollSamples = new();
@@ -24,6 +26,8 @@ public sealed class AudioCaptureController
 
     public bool IsRunning => _recorder is not null;
     public long PacketCount => Interlocked.Read(ref _packetCount);
+    public long LastPacketUtcTicks => Interlocked.Read(ref _lastPacketUtcTicks);
+    public bool HasAudibleAudio => Volatile.Read(ref _hasAudibleAudio) != 0;
     public int? TargetProcessId => _targetProcessId;
     public event Action<float[]>? AudioSegmentAvailable;
 
@@ -40,6 +44,8 @@ public sealed class AudioCaptureController
             throw new InvalidOperationException("選択したプロセスは既に終了しています。");
 
         Interlocked.Exchange(ref _packetCount, 0);
+        Interlocked.Exchange(ref _lastPacketUtcTicks, 0);
+        Volatile.Write(ref _hasAudibleAudio, 0);
         _targetProcessId = processId;
         lock (_audioLock)
         {
@@ -78,12 +84,12 @@ public sealed class AudioCaptureController
                     validSamples++;
                 }
                 var rms = validSamples == 0 ? 0 : Math.Sqrt(sumSquares / validSamples);
-                if (rms >= AudibleRmsThreshold)
-                {
-                    var count = Interlocked.Increment(ref _packetCount);
-                    if (count == 1 || count % 20 == 0)
-                        packetReceived(count);
-                }
+                Interlocked.Increment(ref _packetCount);
+                Interlocked.Exchange(ref _lastPacketUtcTicks, DateTime.UtcNow.Ticks);
+                Volatile.Write(ref _hasAudibleAudio, rms >= AudibleRmsThreshold ? 1 : 0);
+                var count = Interlocked.Read(ref _packetCount);
+                if (count == 1 || count % 20 == 0)
+                    packetReceived(count);
 
                 float[]? completedSegment = null;
                 lock (_audioLock)
