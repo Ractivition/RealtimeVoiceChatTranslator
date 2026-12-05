@@ -10,7 +10,10 @@ internal static class Program
     {
         try
         {
-            if (args.Length != 7 || args[0] != "--apply")
+            // Keep the updater command-line contract at five arguments so it remains
+            // compatible with already-published packages. The target version is read
+            // from the staged executable, and this updater's own folder is its base directory.
+            if (args.Length != 5 || args[0] != "--apply")
                 throw new ArgumentException("更新プログラムの起動引数が正しくありません。");
 
             ApplyUpdate(
@@ -18,8 +21,7 @@ internal static class Program
                 Path.GetFullPath(args[2]),
                 int.Parse(args[3]),
                 Path.GetFullPath(args[4]),
-                Version.Parse(args[5]),
-                Path.GetFullPath(args[6]));
+                Path.GetFullPath(AppContext.BaseDirectory));
             return 0;
         }
         catch (Exception ex)
@@ -38,7 +40,6 @@ internal static class Program
         string packagePath,
         int processId,
         string executablePath,
-        Version expectedVersion,
         string launcherWorkDirectory)
     {
         appDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDirectory));
@@ -69,6 +70,9 @@ internal static class Program
                 || !File.Exists(Path.Combine(extractedDirectory, "app", "RealtimeVoiceChatUpdater.exe")))
                 throw new InvalidDataException("更新パッケージにアプリ本体またはUpdaterが含まれていません。");
 
+            var stagedVersionText = FileVersionInfo.GetVersionInfo(stagedExecutable).FileVersion;
+            if (!Version.TryParse(stagedVersionText, out var expectedVersion))
+                throw new InvalidDataException("更新パッケージ内のアプリのバージョンを取得できません。");
             VerifyVersion(stagedExecutable, expectedVersion, "更新パッケージ内");
 
             // Keep a complete rollback copy before changing any installed file.
