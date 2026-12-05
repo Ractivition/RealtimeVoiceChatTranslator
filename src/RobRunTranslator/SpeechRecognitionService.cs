@@ -153,7 +153,7 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
         // Remove these annotations even when they appear beside actual spoken words.
         var withoutAnnotations = Regex.Replace(
             text,
-            @"\s*[\[(](?:music|applause|cheering|laughter|laughing|chuckling|sighs?|coughing|snoring|screaming|crying|sobbing|gasps?|breathing|singing|instrumental|silence|noise|sound effects?|door creaks?|gunshots?|footsteps|wind|thunder|beeping|static|inaudible|unintelligible|foreign language|speaking in foreign language|speaking another language|speaking a foreign language|foreign speech|non[- ]english speech|blank audio)[^\])]*[\])]\s*",
+            @"\s*[\[(](?:music|applause|cheering|laughter|laughs?|laughing|chuckles?|chuckling|chunkles?|chunkling|giggles?|snickers?|sighs?|coughs?|coughing|snoring|screams?|screaming|cries|crying|sobbing|gasps?|breathing|singing|instrumental|silence|noise|sound effects?|door creaks?|gunshots?|footsteps|wind|thunder|beeping|static|inaudible|unintelligible|foreign language|speaking in foreign language|speaking another language|speaking a foreign language|speaking foreign language|foreign speech|non[- ]english speech|blank audio|crosstalk|overlapping speech)[^\])]*[\])]\s*",
             " ",
             RegexOptions.IgnoreCase);
 
