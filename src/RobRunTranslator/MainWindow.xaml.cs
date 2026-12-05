@@ -28,9 +28,20 @@ public partial class MainWindow : Window
     private static string GetInstallDirectory()
     {
         var executablePath = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(executablePath))
-            return Path.GetDirectoryName(Path.GetFullPath(executablePath))!;
-        return AppContext.BaseDirectory;
+        if (string.IsNullOrWhiteSpace(executablePath))
+            throw new InvalidOperationException("実行中のアプリ本体のパスを取得できません。安全のためアップデートを中止します。");
+
+        var fullPath = Path.GetFullPath(executablePath);
+        if (!string.Equals(Path.GetFileName(fullPath), "RealtimeVoiceChatTranslator.exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"実行ファイル名が想定と異なります: {fullPath}");
+
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new InvalidOperationException("アプリのインストール先フォルダを取得できません。");
+        var tempRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), ".net"));
+        if (fullPath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("アプリが.NETの一時展開先から起動されています。実際のインストール先を特定できないためアップデートを中止します。");
+
+        return directory;
     }
 
     public MainWindow()
@@ -410,6 +421,9 @@ public partial class MainWindow : Window
         catch { /* Continue shutting down even if an audio device fails during teardown. */ }
         finally
         {
+            // The single-file host extracts native/runtime files under TEMP\\.net.
+            // Remove only this process's private extraction directory after the process exits.
+            TemporaryDirectoryCleanup.ScheduleCurrentBundleExtractionCleanup();
             _allowClose = true;
             Application.Current.Shutdown();
         }
