@@ -134,7 +134,7 @@ public partial class MainWindow : Window
             if (_isClosing) return;
             RecognizedText.Text = text;
             TranslationText.Text = initialTranslation;
-            _overlay?.SetSubtitle(text, initialTranslation);
+            _overlay?.AddSubtitle(sequence, text);
         }, DispatcherPriority.Background);
 
         _ = TranslateAndDisplayAsync(text, sequence);
@@ -151,7 +151,7 @@ public partial class MainWindow : Window
             {
                 if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
                 TranslationText.Text = japanese;
-                _overlay?.SetTranslation(japanese);
+                _overlay?.SetTranslation(sequence, japanese);
             }, DispatcherPriority.Background);
         }
         catch
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
             {
                 if (_isClosing || sequence != Interlocked.Read(ref _subtitleSequence)) return;
                 TranslationText.Text = "翻訳できませんでした";
-                _overlay?.SetTranslation("翻訳できませんでした");
+                _overlay?.SetTranslation(sequence, "翻訳できませんでした");
             }, DispatcherPriority.Background);
         }
     }
@@ -189,8 +189,8 @@ public partial class MainWindow : Window
         {
             _overlay = new OverlayWindow();
             _overlay.Show();
-            _overlay.SetSubtitle(RecognizedText.Text,
-                string.IsNullOrWhiteSpace(TranslationText.Text) ? "翻訳を待っています…" : TranslationText.Text);
+            if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
+                _overlay.AddSubtitle(Interlocked.Read(ref _subtitleSequence), RecognizedText.Text);
             return;
         }
         _overlay.Hide();
