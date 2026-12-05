@@ -34,10 +34,6 @@ internal static class Program
         }
         finally
         {
-            // The single-file updater extracts runtime/native files into its own
-            // .NET TEMP directory. Delete that private extraction directory after exit.
-            ScheduleDirectoryCleanup(Path.GetFullPath(AppContext.BaseDirectory));
-
             // The downloaded ZIP and updater executable live beside the package path.
             // They must remain until this process exits, then the entire private
             // launcher directory can be removed.
