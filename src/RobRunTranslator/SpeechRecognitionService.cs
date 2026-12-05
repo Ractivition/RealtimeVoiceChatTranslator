@@ -145,11 +145,11 @@ public sealed class SpeechRecognitionService : IAsyncDisposable
 
         // Remove every annotation enclosed in square or round brackets,
         // regardless of its contents (for example [Music], (laughing), or [any text]).
-        var withoutBracketedText = Regex.Replace(text, @"\\[[^\\]]*\\]|\\([^)]*\\)", " ");
-        var normalized = Regex.Replace(withoutBracketedText, @"\\s+", " ").Trim();
+        var withoutBracketedText = Regex.Replace(text, @"\[[^\]]*\]|\([^)]*\)", " ");
+        var normalized = Regex.Replace(withoutBracketedText, @"\s+", " ").Trim();
 
         // Ignore segments that contained only bracketed annotations or no speech.
-        normalized = normalized.Trim('[', ']', '(', ')', ' ', '\\t', '.', '!', '?', '-', '_');
+        normalized = normalized.Trim('[', ']', '(', ')', ' ', '\t', '.', '!', '?', '-', '_');
         return normalized.Length == 0
                || normalized.Equals("BLANK AUDIO", StringComparison.OrdinalIgnoreCase)
                || normalized.Equals("SILENCE", StringComparison.OrdinalIgnoreCase)
