@@ -12,11 +12,13 @@ public sealed class AudioCaptureController
     private int _stopInProgress;
     private readonly object _audioLock = new();
     private readonly List<float> _segmentSamples = new();
+    private readonly List<float> _preRollSamples = new();
     private int _silenceSamples;
     private bool _hasSpeech;
 
     private const int SampleRate = 16000;
     private const int SilenceEndSamples = SampleRate * 3 / 10;
+    private const int PreRollSamples = SampleRate / 5;
     private const int MaxSegmentSamples = SampleRate * 6;
     private const float AudibleRmsThreshold = 0.0005f;
 
@@ -42,6 +44,7 @@ public sealed class AudioCaptureController
         lock (_audioLock)
         {
             _segmentSamples.Clear();
+            _preRollSamples.Clear();
             _silenceSamples = 0;
             _hasSpeech = false;
         }
@@ -87,6 +90,9 @@ public sealed class AudioCaptureController
                 {
                     if (rms >= AudibleRmsThreshold)
                     {
+                        if (!_hasSpeech && _preRollSamples.Count > 0)
+                            AppendFiniteSamples(_preRollSamples.ToArray());
+                        _preRollSamples.Clear();
                         _hasSpeech = true;
                         _silenceSamples = 0;
                         AppendFiniteSamples(samples);
@@ -95,8 +101,12 @@ public sealed class AudioCaptureController
                     {
                         _silenceSamples += sampleCount;
                         // Keep a short tail of silence to preserve the end of words.
-                        if (_silenceSamples <= SampleRate / 4)
+                        if (_silenceSamples <= SampleRate / 5)
                             AppendFiniteSamples(samples);
+                    }
+                    else
+                    {
+                        StorePreRollSamples(samples);
                     }
 
                     if (_hasSpeech && (_silenceSamples >= SilenceEndSamples ||
@@ -122,6 +132,14 @@ public sealed class AudioCaptureController
         }
     }
 
+    private void StorePreRollSamples(ReadOnlySpan<float> samples)
+    {
+        foreach (var sample in samples)
+            _preRollSamples.Add(float.IsFinite(sample) ? Math.Clamp(sample, -1f, 1f) : 0f);
+        if (_preRollSamples.Count > PreRollSamples)
+            _preRollSamples.RemoveRange(0, _preRollSamples.Count - PreRollSamples);
+    }
+
     private void AppendFiniteSamples(ReadOnlySpan<float> samples)
     {
         foreach (var sample in samples)
@@ -133,6 +151,7 @@ public sealed class AudioCaptureController
         if (!_hasSpeech || _segmentSamples.Count < SampleRate / 2)
         {
             _segmentSamples.Clear();
+            _preRollSamples.Clear();
             _silenceSamples = 0;
             _hasSpeech = false;
             return null;
