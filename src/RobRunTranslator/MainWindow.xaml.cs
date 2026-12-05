@@ -18,6 +18,8 @@ public partial class MainWindow : Window
         RefreshProcesses();
     }
 
+    private void ExitButton_Click(object sender, RoutedEventArgs e) => Close();
+
     private void RefreshProcesses_Click(object sender, RoutedEventArgs e) => RefreshProcesses();
 
     private void RefreshProcesses()
@@ -94,7 +96,8 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            PacketText.Text = $"取得対象PID: {_capture.TargetProcessId} / 音声パケット: {packetCount:N0}";
+            if (!_isClosing)
+                PacketText.Text = $"取得対象PID: {_capture.TargetProcessId} / 音声パケット: {packetCount:N0}";
         }, DispatcherPriority.Background);
     }
 
