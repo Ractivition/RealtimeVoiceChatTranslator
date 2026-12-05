@@ -10,7 +10,7 @@
         PreviewMouseLeftButtonUp="OverlaySurface_MouseLeftButtonUp"
         SizeChanged="OverlayWindow_SizeChanged">
     <Border x:Name="OverlayBackground" Background="#99000000" CornerRadius="8" Padding="8,1"
-            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600">
+            BorderBrush="#667A8CA8" BorderThickness="1" MaxWidth="1600" ClipToBounds="True">
         <ScrollViewer x:Name="HistoryScroll"
                       Width="1350" Height="96"
                       VerticalScrollBarVisibility="Hidden"
