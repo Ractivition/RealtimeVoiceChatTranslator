@@ -61,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path publish | Out-Null
-          cl /nologo /O2 /MT /EHsc /DUNICODE /D_UNICODE /Fe:publish/RealtimeVoiceChatTranslator.exe build/launcher.cpp /link /SUBSYSTEM:WINDOWS Shell32.lib
+          cl /nologo /O2 /MT /EHsc /std:c++17 /DUNICODE /D_UNICODE /Fe:publish/RealtimeVoiceChatTranslator.exe build/launcher.cpp /link /SUBSYSTEM:WINDOWS Shell32.lib
           if ($LASTEXITCODE -ne 0) { throw "Native launcher compilation failed." }
           if (-not (Test-Path publish/RealtimeVoiceChatTranslator.exe)) { throw "Root launcher executable was not created." }
 
