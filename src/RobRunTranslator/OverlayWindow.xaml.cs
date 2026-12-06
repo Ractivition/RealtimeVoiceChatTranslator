@@ -43,9 +43,9 @@ public partial class OverlayWindow : Window
     private double _resizeStartHeight;
     private bool _isResizing;
 
-    public event Action<int, int>? UserResized;
+    public event Action<int, int, double, double>? UserBoundsChanged;
 
-    public OverlayWindow(int opacityPercent = 60, int overlayWidth = 1350, int overlayHeight = 96)
+    public OverlayWindow(int opacityPercent = 60, int overlayWidth = 1350, int overlayHeight = 96, double? overlayLeft = null, double? overlayTop = null)
     {
         InitializeComponent();
         SetOpacity(opacityPercent);
@@ -54,8 +54,20 @@ public partial class OverlayWindow : Window
         DataContext = this;
         Loaded += (_, _) =>
         {
-            Left = Math.Max(0, (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2);
-            Top = Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight - 90);
+            if (overlayLeft.HasValue && overlayTop.HasValue)
+            {
+                var minLeft = SystemParameters.VirtualScreenLeft;
+                var minTop = SystemParameters.VirtualScreenTop;
+                var maxLeft = Math.Max(minLeft, minLeft + SystemParameters.VirtualScreenWidth - ActualWidth);
+                var maxTop = Math.Max(minTop, minTop + SystemParameters.VirtualScreenHeight - ActualHeight);
+                Left = Math.Clamp(overlayLeft.Value, minLeft, maxLeft);
+                Top = Math.Clamp(overlayTop.Value, minTop, maxTop);
+            }
+            else
+            {
+                Left = Math.Max(0, (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2);
+                Top = Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight - 90);
+            }
         };
     }
 
@@ -105,7 +117,11 @@ public partial class OverlayWindow : Window
 
         if (e.LeftButton == MouseButtonState.Pressed)
         {
-            try { DragMove(); }
+            try
+            {
+                DragMove();
+                RaiseBoundsChanged();
+            }
             catch (InvalidOperationException) { /* Ignore an interrupted drag. */ }
         }
     }
@@ -160,9 +176,16 @@ public partial class OverlayWindow : Window
         _isResizing = false;
         _resizeEdges = ResizeEdges.None;
         ReleaseMouseCapture();
-        UserResized?.Invoke((int)Math.Round(HistoryScroll.Width), (int)Math.Round(ActualHeight - 4));
+        RaiseBoundsChanged();
         e.Handled = true;
     }
+
+    private void RaiseBoundsChanged() =>
+        UserBoundsChanged?.Invoke(
+            (int)Math.Round(HistoryScroll.Width),
+            (int)Math.Round(ActualHeight - 4),
+            Left,
+            Top);
 
     private ResizeEdges GetResizeEdges(Point point)
     {
