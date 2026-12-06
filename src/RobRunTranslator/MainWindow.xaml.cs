@@ -118,6 +118,16 @@ public partial class MainWindow : Window
         OpacityValueText.Text = $"{_overlaySettings.OpacityPercent}%";
     }
 
+    private void UpdateToggleButtonStyles()
+    {
+        var active = System.Windows.Media.Color.FromRgb(52, 120, 246);
+        var inactive = System.Windows.Media.Color.FromRgb(52, 59, 73);
+        CaptureButton.Background = new System.Windows.Media.SolidColorBrush(
+            _capture.IsRunning ? active : inactive);
+        OverlayButton.Background = new System.Windows.Media.SolidColorBrush(
+            _overlay?.IsVisible == true ? active : inactive);
+    }
+
     private static OverlaySettings LoadOverlaySettings()
     {
         try
@@ -192,6 +202,7 @@ public partial class MainWindow : Window
             AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(128, 199, 255));
             CaptureButton.Content = "音声認識停止";
+            UpdateToggleButtonStyles();
             SetStatus($"取得対象: {selected.Name} (PID {selected.Id})。リアルタイム翻訳中...");
             // Retry translation initialization on the next start if the previous attempt failed.
             if (_translationInitialization is null
@@ -204,6 +215,8 @@ public partial class MainWindow : Window
         {
             SetStatus($"音声認識を開始できませんでした: {ex.Message}", isError: true);
             await _capture.StopAsync();
+            CaptureButton.Content = "音声認識開始";
+            UpdateToggleButtonStyles();
             ProcessCombo.IsEnabled = true;
             RefreshButton.IsEnabled = true;
         }
@@ -344,6 +357,7 @@ public partial class MainWindow : Window
         {
             await _capture.StopAsync();
             CaptureButton.Content = "音声認識開始";
+            UpdateToggleButtonStyles();
             SetStatus("音声認識を停止しました。");
             AudioCaptureStatusText.Text = "音声データ: 停止中";
             AudioCaptureStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
@@ -361,19 +375,29 @@ public partial class MainWindow : Window
     {
         if (_overlay is null || !_overlay.IsVisible)
         {
-            _overlay = new OverlayWindow(_overlaySettings.OpacityPercent, _overlaySettings.Width, _overlaySettings.Height);
-            _overlay.UserResized += (width, height) =>
+            _overlay = new OverlayWindow(
+                _overlaySettings.OpacityPercent,
+                _overlaySettings.Width,
+                _overlaySettings.Height,
+                _overlaySettings.HasPosition ? _overlaySettings.Left : null,
+                _overlaySettings.HasPosition ? _overlaySettings.Top : null);
+            _overlay.UserBoundsChanged += (width, height, left, top) =>
             {
                 _overlaySettings.Width = width;
                 _overlaySettings.Height = height;
-                UpdateOverlaySettingLabels();
+                _overlaySettings.Left = left;
+                _overlaySettings.Top = top;
+                _overlaySettings.HasPosition = true;
+                SaveOverlaySettings();
             };
             _overlay.Show();
+            UpdateToggleButtonStyles();
             if (!string.IsNullOrWhiteSpace(RecognizedText.Text))
                 _overlay.AddSubtitle(Interlocked.Read(ref _subtitleSequence), RecognizedText.Text);
             return;
         }
         _overlay.Hide();
+        UpdateToggleButtonStyles();
     }
 
     private async Task CleanupAsync()
@@ -420,4 +444,7 @@ public sealed class OverlaySettings
     public int OpacityPercent { get; set; } = 60;
     public int Width { get; set; } = 1350;
     public int Height { get; set; } = 96;
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public bool HasPosition { get; set; }
 }
