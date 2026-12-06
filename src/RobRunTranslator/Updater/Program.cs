@@ -1,10 +1,15 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Windows.Forms;
+using System.Runtime.InteropServices;
 
 internal static class Program
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
+    private static extern int NativeMessageBox(IntPtr windowHandle, string text, string caption, uint type);
+
+    private static void ShowError(string message) =>
+        NativeMessageBox(IntPtr.Zero, message, "リアルタイムボイスチャット翻訳 - 更新エラー", 0x10);
     [STAThread]
     private static int Main(string[] args)
     {
@@ -25,11 +30,8 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
-                $"アップデートに失敗しました。元のファイルに復旧を試みています。\n\n{ex.Message}",
-                "リアルタイムボイスチャット翻訳 - 更新エラー",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+            ShowError(
+                $"アップデートに失敗しました。元のファイルに復旧を試みています。\n\n{ex.Message}");
             return 1;
         }
         finally
