@@ -29,8 +29,8 @@ jobs:
       - name: Publish self-contained application without single-file bundling
         run: dotnet publish src/RobRunTranslator/RobRunTranslator.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o publish/App
 
-      - name: Publish self-contained updater without single-file bundling
-        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o updater-publish
+      - name: Publish native AOT updater without .NET runtime dependencies
+        run: dotnet publish src/RobRunTranslator/Updater/RealtimeVoiceChatUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:StripSymbols=true -p:DebugType=None -p:DebugSymbols=false -o updater-publish
 
       - name: Include updater runtime under App/Updater
         shell: pwsh
